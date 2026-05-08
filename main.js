@@ -494,6 +494,20 @@ ipcMain.handle("list-branches", async (_e, repoPath) => {
   return { branches, current };
 });
 
+async function getDefaultRemoteRef(repoPath) {
+  // Prefer origin/HEAD if it's set
+  const headRef = await runGit(repoPath, ["symbolic-ref", "refs/remotes/origin/HEAD"]);
+  if (headRef.returncode === 0 && headRef.stdout.trim()) {
+    return headRef.stdout.trim().replace(/^refs\/remotes\//, "");
+  }
+  // Fallbacks
+  for (const candidate of ["origin/main", "origin/master"]) {
+    const exists = await runGit(repoPath, ["rev-parse", "--verify", candidate]);
+    if (exists.returncode === 0) return candidate;
+  }
+  return null;
+}
+
 ipcMain.handle("branch-tracking", async (_e, repoPath) => {
   const { valid, path: resolved } = await isGitRepo(repoPath);
   if (!valid) return { tracking: false };
@@ -512,8 +526,20 @@ ipcMain.handle("branch-tracking", async (_e, repoPath) => {
 
   const upstreamResult = await runGit(resolved, ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]);
   if (upstreamResult.returncode !== 0) {
-    // No resolvable upstream. If the user configured one, the remote branch was deleted (or pruned).
-    return { tracking: false, branch, upstreamGone: !!hasUpstreamConfig };
+    // No resolvable upstream — compute ahead count vs the default remote branch as a fallback.
+    const fallback = await getDefaultRemoteRef(resolved);
+    let ahead = 0;
+    if (fallback) {
+      const cnt = await runGit(resolved, ["rev-list", "--count", `${fallback}..HEAD`]);
+      if (cnt.returncode === 0) ahead = parseInt(cnt.stdout.trim(), 10) || 0;
+    }
+    return {
+      tracking: false,
+      branch,
+      upstreamGone: !!hasUpstreamConfig,
+      ahead,
+      fallback,
+    };
   }
   const upstream = upstreamResult.stdout.trim();
 

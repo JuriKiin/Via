@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The refresh button in the diff panel now also triggers a `git fetch` (bypassing the auto-fetch throttle) and spins while the fetch is in flight — explicit "give me everything fresh" action.
 - When a branch's configured upstream has been deleted on the remote (e.g. after a PR merge with branch cleanup), the indicator shows a `⚠ upstream gone` badge instead of silently disappearing. Hover it for the suggested `git` recovery commands.
 - Local-only branches (no upstream configured) now show a muted `● local` indicator so the branch state is never visually ambiguous. Hover for the `git push -u` recovery command.
+- For local-only and "upstream gone" branches, Via now also computes how many commits the branch is ahead of the default remote branch (`origin/HEAD`, falling back to `origin/main` / `origin/master`) and shows it as `↑N · local` or `↑N ⚠ upstream gone`. So you immediately see "I have 1 commit to push" without waiting for an upstream to be configured.
+- Added a refresh button to the sidebar's **Branch** section header so it's still reachable when the right diff panel auto-collapses (working tree clean). Both refresh buttons spin together during fetch.
 
 ### Changed
 - Internal: `runGit` now accepts optional `env` and `timeout` overrides so fetch can disable interactive auth prompts (`GIT_TERMINAL_PROMPT=0`) and fail fast instead of hanging on remotes that need credentials.

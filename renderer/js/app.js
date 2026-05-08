@@ -744,34 +744,54 @@ function renderBranchTracking(data) {
     const el = document.getElementById("branch-tracking");
     if (!el) return;
 
+    // Has resolvable upstream — standard ahead/behind
+    if (data && data.tracking) {
+        if (data.ahead === 0 && data.behind === 0) {
+            el.style.display = "none";
+            el.innerHTML = "";
+            el.removeAttribute("title");
+            return;
+        }
+        const parts = [];
+        if (data.ahead > 0) parts.push(`<span class="branch-ahead">↑${data.ahead}</span>`);
+        if (data.behind > 0) parts.push(`<span class="branch-behind">↓${data.behind}</span>`);
+        el.innerHTML = parts.join("");
+        el.title = `${data.ahead} ahead, ${data.behind} behind ${data.upstream}`;
+        el.style.display = "";
+        return;
+    }
+
+    // Upstream was configured but is gone — show ahead count vs default branch + warning
     if (data && data.upstreamGone) {
-        el.innerHTML = '<span class="branch-upstream-gone">⚠ upstream gone</span>';
-        el.title = "The configured upstream branch no longer exists on the remote.\nRun `git branch --unset-upstream` to clear it, or push to recreate it.";
+        const aheadHtml = data.ahead > 0
+            ? `<span class="branch-ahead">↑${data.ahead}</span> `
+            : "";
+        el.innerHTML = `${aheadHtml}<span class="branch-upstream-gone">⚠ upstream gone</span>`;
+        const aheadLine = data.ahead > 0 && data.fallback
+            ? `${data.ahead} commit${data.ahead === 1 ? "" : "s"} ahead of ${data.fallback}.\n`
+            : "";
+        el.title = `${aheadLine}The configured upstream no longer exists on the remote.\nRun \`git branch --unset-upstream\` to clear it, or push to recreate it.`;
         el.style.display = "";
         return;
     }
 
-    // Branch exists but has no upstream configured — local-only branch.
-    if (data && data.branch && data.branch !== "HEAD" && !data.tracking) {
-        el.innerHTML = '<span class="branch-local-only">● local</span>';
-        el.title = "This branch has no upstream.\nPush with `git push -u origin <branch>` to start tracking a remote.";
+    // Branch exists but has no upstream configured — local-only branch
+    if (data && data.branch && data.branch !== "HEAD") {
+        const aheadHtml = data.ahead > 0
+            ? `<span class="branch-ahead">↑${data.ahead}</span> `
+            : "";
+        el.innerHTML = `${aheadHtml}<span class="branch-local-only">● local</span>`;
+        const aheadLine = data.ahead > 0 && data.fallback
+            ? `${data.ahead} commit${data.ahead === 1 ? "" : "s"} ahead of ${data.fallback}.\n`
+            : "";
+        el.title = `${aheadLine}No upstream configured. Push with \`git push -u origin <branch>\` to start tracking.`;
         el.style.display = "";
         return;
     }
 
-    if (!data || !data.tracking || (data.ahead === 0 && data.behind === 0)) {
-        el.style.display = "none";
-        el.innerHTML = "";
-        el.removeAttribute("title");
-        return;
-    }
-
-    const parts = [];
-    if (data.ahead > 0) parts.push(`<span class="branch-ahead">↑${data.ahead}</span>`);
-    if (data.behind > 0) parts.push(`<span class="branch-behind">↓${data.behind}</span>`);
-    el.innerHTML = parts.join("");
-    el.title = `${data.ahead} ahead, ${data.behind} behind ${data.upstream}`;
-    el.style.display = "";
+    el.style.display = "none";
+    el.innerHTML = "";
+    el.removeAttribute("title");
 }
 
 async function autoFetchAndRefresh(force = false) {
@@ -788,15 +808,15 @@ async function autoFetchAndRefresh(force = false) {
 }
 
 async function manualRefresh() {
-    const btn = document.getElementById("refresh-btn");
-    if (btn) btn.classList.add("refreshing");
+    const btns = document.querySelectorAll(".refresh-btn");
+    btns.forEach((b) => b.classList.add("refreshing"));
     try {
         await Promise.all([
             refreshBranchDiff(true),
             autoFetchAndRefresh(true),
         ]);
     } finally {
-        if (btn) btn.classList.remove("refreshing");
+        btns.forEach((b) => b.classList.remove("refreshing"));
     }
 }
 

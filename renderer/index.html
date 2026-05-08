@@ -79,6 +79,7 @@
             <div class="sidebar-section sidebar-branch" id="branch-info" style="display:none;">
                 <div class="sidebar-section-header">
                     <span>Branch</span>
+                    <button class="icon-btn refresh-btn" onclick="manualRefresh()" title="Refresh branch info & fetch from remote">&#8635;</button>
                 </div>
                 <div class="branch-selector" id="branch-selector">
                     <div id="current-branch" class="branch-name" onclick="toggleBranchDropdown()">
@@ -400,7 +401,7 @@
                         onclick="switchBranchDiffMode('line-by-line')">Unified</button>
                     <button class="toggle-btn small" id="diff-mode-split"
                         onclick="switchBranchDiffMode('side-by-side')">Split</button>
-                    <button class="icon-btn" id="refresh-btn" onclick="manualRefresh()" title="Refresh (also fetches from remote)">&#8635;</button>
+                    <button class="icon-btn refresh-btn" id="refresh-btn" onclick="manualRefresh()" title="Refresh (also fetches from remote)">&#8635;</button>
                 </div>
             </div>
             <div id="diff-status" class="diff-status"></div>
