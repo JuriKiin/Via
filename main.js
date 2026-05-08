@@ -503,8 +503,18 @@ ipcMain.handle("branch-tracking", async (_e, repoPath) => {
   const branch = branchResult.stdout.trim();
   if (!branch || branch === "HEAD") return { tracking: false, branch };
 
+  // Did the user configure an upstream for this branch (even if it's now gone on the remote)?
+  const remoteCfg = await runGit(resolved, ["config", `branch.${branch}.remote`]);
+  const mergeCfg = await runGit(resolved, ["config", `branch.${branch}.merge`]);
+  const hasUpstreamConfig =
+    remoteCfg.returncode === 0 && remoteCfg.stdout.trim() &&
+    mergeCfg.returncode === 0 && mergeCfg.stdout.trim();
+
   const upstreamResult = await runGit(resolved, ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]);
-  if (upstreamResult.returncode !== 0) return { tracking: false, branch };
+  if (upstreamResult.returncode !== 0) {
+    // No resolvable upstream. If the user configured one, the remote branch was deleted (or pruned).
+    return { tracking: false, branch, upstreamGone: !!hasUpstreamConfig };
+  }
   const upstream = upstreamResult.stdout.trim();
 
   const counts = await runGit(resolved, ["rev-list", "--left-right", "--count", "HEAD...@{upstream}"]);

@@ -1876,6 +1876,14 @@ input[type="date"]:focus {
     color: var(--warning);
 }
 
+.branch-tracking .branch-upstream-gone {
+    color: var(--warning);
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.2px;
+    cursor: help;
+}
+
 /* ── Commit ref links (in commit search) ─────────────────────────────────── */
 .commit-ref-link {
     color: var(--accent);

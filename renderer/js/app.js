@@ -743,12 +743,21 @@ async function refreshBranchTracking() {
 function renderBranchTracking(data) {
     const el = document.getElementById("branch-tracking");
     if (!el) return;
+
+    if (data && data.upstreamGone) {
+        el.innerHTML = '<span class="branch-upstream-gone">⚠ upstream gone</span>';
+        el.title = "The configured upstream branch no longer exists on the remote.\nRun `git branch --unset-upstream` to clear it, or push to recreate it.";
+        el.style.display = "";
+        return;
+    }
+
     if (!data || !data.tracking || (data.ahead === 0 && data.behind === 0)) {
         el.style.display = "none";
         el.innerHTML = "";
         el.removeAttribute("title");
         return;
     }
+
     const parts = [];
     if (data.ahead > 0) parts.push(`<span class="branch-ahead">↑${data.ahead}</span>`);
     if (data.behind > 0) parts.push(`<span class="branch-behind">↓${data.behind}</span>`);
