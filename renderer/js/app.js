@@ -2300,6 +2300,38 @@ const PRESET_THEMES = [
         name: "Rosewood",
         colors: ["#1a1016", "#241820", "#3a2030", "#f0e0e8", "#b09aa4", "#3d2a34", "#e06090", "#f080a0", "#70c0a0", "#f06070", "#e0b060"],
     },
+    {
+        name: "Dracula",
+        colors: ["#282a36", "#1e1f29", "#44475a", "#f8f8f2", "#6272a4", "#44475a", "#bd93f9", "#ff79c6", "#50fa7b", "#ff5555", "#f1fa8c"],
+    },
+    {
+        name: "Tokyo Night",
+        colors: ["#1a1b26", "#16161e", "#24283b", "#c0caf5", "#565f89", "#29314f", "#7aa2f7", "#bb9af7", "#9ece6a", "#f7768e", "#e0af68"],
+    },
+    {
+        name: "Catppuccin Mocha",
+        colors: ["#1e1e2e", "#181825", "#313244", "#cdd6f4", "#a6adc8", "#45475a", "#cba6f7", "#f5c2e7", "#a6e3a1", "#f38ba8", "#f9e2af"],
+    },
+    {
+        name: "One Dark",
+        colors: ["#282c34", "#21252b", "#3e4451", "#abb2bf", "#5c6370", "#3e4451", "#61afef", "#c678dd", "#98c379", "#e06c75", "#e5c07b"],
+    },
+    {
+        name: "Gruvbox Dark",
+        colors: ["#282828", "#1d2021", "#3c3836", "#ebdbb2", "#a89984", "#504945", "#fabd2f", "#fe8019", "#b8bb26", "#fb4934", "#d3869b"],
+    },
+    {
+        name: "GitHub Light",
+        colors: ["#ffffff", "#f6f8fa", "#eaeef2", "#1f2328", "#57606a", "#d0d7de", "#0969da", "#0860c0", "#1a7f37", "#d1242f", "#9a6700"],
+    },
+    {
+        name: "Solarized Light",
+        colors: ["#fdf6e3", "#eee8d5", "#e0d8b8", "#073642", "#586e75", "#93a1a1", "#268bd2", "#2aa198", "#859900", "#dc322f", "#b58900"],
+    },
+    {
+        name: "Catppuccin Latte",
+        colors: ["#eff1f5", "#e6e9ef", "#ccd0da", "#4c4f69", "#6c6f85", "#bcc0cc", "#8839ef", "#ea76cb", "#40a02b", "#d20f39", "#df8e1d"],
+    },
 ];
 
 function getCurrentThemeValues() {
@@ -2440,8 +2472,8 @@ function renderPresets() {
                 `<span class="preset-color-dot" style="background:${c}"></span>`
             ).join("");
             return `<div class="preset-item ${isActive}" onclick="applyPreset(${i})">
-                <div class="preset-colors">${preview}</div>
                 <span class="preset-name">${escapeHtml(preset.name)}</span>
+                <div class="preset-colors">${preview}</div>
             </div>`;
         })
         .join("");

@@ -1629,21 +1629,22 @@ input[type="date"]:focus {
 
 /* Preset themes */
 .preset-list {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
 }
 
 .preset-item {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 8px 10px;
+    gap: 8px;
+    padding: 6px 8px;
     border: 1px solid var(--border);
     border-radius: 6px;
     cursor: pointer;
     transition: all 0.15s;
     background: var(--bg);
+    min-width: 0;
 }
 
 .preset-item:hover {
@@ -1657,21 +1658,34 @@ input[type="date"]:focus {
 
 .preset-colors {
     display: flex;
-    gap: 3px;
+    gap: 2px;
     flex-shrink: 0;
+    margin-left: auto;
 }
 
 .preset-color-dot {
-    width: 16px;
-    height: 16px;
+    width: 10px;
+    height: 10px;
     border-radius: 50%;
     border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .preset-name {
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 500;
     color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+    min-width: 0;
+}
+
+/* Narrow window? Drop to 2 columns. */
+@media (max-width: 720px) {
+    .preset-list {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }
 
 /* Scrollbar */

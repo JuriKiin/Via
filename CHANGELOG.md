@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   - Every icon shows an instant, themed tooltip on hover with the full name (the repo's full name disambiguates two repos that start with the same letter).
 
 ### Added
+- Eight new theme presets in **Settings → Presets**: dark — **Dracula**, **Tokyo Night**, **Catppuccin Mocha**, **One Dark**, **Gruvbox Dark**; light — **GitHub Light**, **Solarized Light**, **Catppuccin Latte**. Each click-to-apply, and the colors flow through the whole UI (terminal, diffs, sidebar, pop-out window).
+- Theme presets now render as a **3-column grid** (drops to 2 columns under 720px window width) — same scannability, much less vertical space.
 - **Pop-out diff window**: a new ↗ button in the right diff panel header opens the current diff into a separate Electron window — bigger view, independent Unified/Split toggle, and stays in sync with the main window. While the popup is open the in-app diff panel auto-collapses to give the terminal more room; reopens automatically when you close the popup. Esc closes the popup. The popup picks up your custom theme from localStorage on launch.
 - **Startup splash**: a "Via" splash with an indeterminate progress bar now shows immediately on launch and fades out the moment the app is genuinely ready — whichever fires first of: `window.load` (all resources loaded), the first terminal output (shell has booted), or a 1.5s safety fallback. Splash also drops `pointer-events` instantly so it never blocks clicks during its fade-out.
 - **All releases ↗** button in the Changelog header — opens [github.com/JuriKiin/Via/releases](https://github.com/JuriKiin/Via/releases) in the browser. The smaller external-link icon next to it still opens the raw `CHANGELOG.md`.
