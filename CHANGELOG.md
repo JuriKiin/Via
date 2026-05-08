@@ -5,6 +5,15 @@ All notable changes to Via will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.6.0] - 2026-05-08
+
+### Added
+- **⌘+click to send to terminal**: hold Cmd and click on any of the following to insert the text into your active terminal (with a trailing space, ready for you to extend or hit Enter):
+  - Any command in the **Git Reference** cheat sheet (e.g. `git log --graph --oneline`)
+  - Any commit hash in **Search Commits** results (sends the full 40-char hash, not the truncated 8-char display) and the commit detail header
+  - Any file name in the right diff panel (both the d2h diff headers and the status list at the top)
+- When Cmd is held, eligible elements get a subtle accent-coloured hover highlight and a "copy" cursor so you can see what's clickable.
+
 ## [1.5.0] - 2026-05-08
 
 ### Added

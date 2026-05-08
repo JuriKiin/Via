@@ -596,10 +596,12 @@ async function refreshBranchDiff(force) {
                 const escapedCode = escapeHtml(code.replace(/'/g, "\\'"));
                 const discardBtn = `<span class="status-discard-btn" onclick="event.stopPropagation(); discardFileChange('${escapedFile}', '${escapedCode}')" title="Discard change">&times;</span>`;
                 const ctx = `oncontextmenu="showDiffContextMenu(event, '${escapedFile}')"`;
-                if (code.includes("M")) return `<span class="status-modified status-file-link" onclick="scrollToDiffFile('${escapedFile}')" ${ctx}> M ${file}${discardBtn}</span>`;
-                if (code.includes("A")) return `<span class="status-added status-file-link" onclick="scrollToDiffFile('${escapedFile}')" ${ctx}> A ${file}${discardBtn}</span>`;
-                if (code.includes("D")) return `<span class="status-deleted status-file-link" onclick="scrollToDiffFile('${escapedFile}')" ${ctx}> D ${file}${discardBtn}</span>`;
-                if (code.includes("?")) return `<span class="status-untracked status-file-link" onclick="scrollToDiffFile('${escapedFile}')" ${ctx}>?? ${file}${discardBtn}</span>`;
+                const send = `data-send-value="${escapedFile}" title="⌘+click to send filename to terminal"`;
+                const cls = "send-to-terminal status-file-link";
+                if (code.includes("M")) return `<span class="status-modified ${cls}" onclick="scrollToDiffFile('${escapedFile}')" ${ctx} ${send}> M ${file}${discardBtn}</span>`;
+                if (code.includes("A")) return `<span class="status-added ${cls}" onclick="scrollToDiffFile('${escapedFile}')" ${ctx} ${send}> A ${file}${discardBtn}</span>`;
+                if (code.includes("D")) return `<span class="status-deleted ${cls}" onclick="scrollToDiffFile('${escapedFile}')" ${ctx} ${send}> D ${file}${discardBtn}</span>`;
+                if (code.includes("?")) return `<span class="status-untracked ${cls}" onclick="scrollToDiffFile('${escapedFile}')" ${ctx} ${send}>?? ${file}${discardBtn}</span>`;
                 return `<span>${escapeHtml(line)}</span>`;
             })
             .join("\n");
@@ -722,6 +724,47 @@ function stopDiffPolling() {
         branchDiffTimer = null;
     }
 }
+
+// ── Send to terminal (⌘+click) ──────────────────────────────────────────────
+
+function sendToTerminal(text) {
+    const trimmed = (text || "").trim();
+    if (!trimmed) return;
+    const entry = getTerminal(activeTerminalId);
+    if (!entry) return;
+    // Ensure the terminal is visible so the user sees what they just inserted
+    openTool("terminal");
+    // Append a trailing space so the user can keep typing or hit Enter to run.
+    window.via.terminalInput(entry.id, trimmed + " ");
+}
+
+// Track Cmd state so CSS can show the "send to terminal" affordance only when held.
+document.addEventListener("keydown", (e) => {
+    if (e.metaKey) document.body.classList.add("cmd-pressed");
+});
+document.addEventListener("keyup", (e) => {
+    if (!e.metaKey) document.body.classList.remove("cmd-pressed");
+});
+window.addEventListener("blur", () => document.body.classList.remove("cmd-pressed"));
+
+document.addEventListener("click", (e) => {
+    if (!e.metaKey) return;
+    const target = e.target.closest(".send-to-terminal");
+    if (!target) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const text = target.dataset.sendValue || target.textContent;
+    sendToTerminal(text);
+}, true); // capture phase so we run before inline onclicks
+
+// One-time tag: every <code> command in the cheat sheet is sendable.
+function tagCheatSheetCommands() {
+    document.querySelectorAll(".git-reference .git-cmd code").forEach((el) => {
+        el.classList.add("send-to-terminal");
+        el.title = "⌘+click to send to terminal";
+    });
+}
+tagCheatSheetCommands();
 
 // ── Branch tracking (ahead/behind) + auto-fetch ─────────────────────────────
 
@@ -1022,7 +1065,7 @@ async function cfSearch() {
             .map(
                 (c, i) => `
                 <div class="commit-row" onclick="if(!event.target.closest('a')) cfShowDetail(${i})">
-                    <span class="commit-hash">${c.hash.slice(0, 8)}</span>
+                    <span class="commit-hash send-to-terminal" data-send-value="${escapeHtml(c.hash)}" title="⌘+click to send full hash to terminal">${c.hash.slice(0, 8)}</span>
                     <span class="commit-message">${linkifyCommitMessage(c.message, githubBaseUrl)}</span>
                     <span class="commit-meta">
                         <span>${escapeHtml(c.author)}</span>
@@ -1271,6 +1314,14 @@ function setupCollapsibleDiffs(container) {
         if (!header) return;
 
         const name = getFileName(header);
+
+        // Tag the filename element so ⌘+click sends it to the terminal.
+        const nameEl = header.querySelector(".d2h-file-name");
+        if (nameEl && name) {
+            nameEl.classList.add("send-to-terminal");
+            nameEl.dataset.sendValue = name;
+            nameEl.title = "⌘+click to send filename to terminal";
+        }
 
         // Restore collapsed state
         if (name && collapsedFiles.has(name)) {
