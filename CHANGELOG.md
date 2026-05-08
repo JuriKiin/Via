@@ -1,0 +1,44 @@
+# Changelog
+
+All notable changes to Via will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/).
+
+## [1.5.0] - 2026-05-08
+
+### Added
+- Ahead/behind indicator next to the current branch name in the sidebar — shows `↑N` (ahead of upstream) and `↓M` (behind upstream) with colour cues. Hover for the full upstream ref.
+- Background `git fetch --prune` runs every 2 minutes for the active repository so the indicator stays fresh without leaving the app.
+
+### Changed
+- Internal: `runGit` now accepts optional `env` and `timeout` overrides so fetch can disable interactive auth prompts (`GIT_TERMINAL_PROMPT=0`) and fail fast instead of hanging on remotes that need credentials.
+
+## [1.4.0] - 2026-05-08
+
+### Added
+- PR and issue references (`#123`, `owner/repo#456`) in commit messages are now clickable in Search Commits and the commit detail view — they open the corresponding GitHub issue or PR in your browser.
+
+### Fixed
+- The "View on GitHub" link from the commit detail view had stray spaces in the URL, which could break the link. Now produces a clean `https://github.com/owner/repo/commit/<hash>` URL.
+
+## [1.3.0] - 2026-05-08
+
+### Added
+- Right-click on a changed file (in the right diff panel) to open it in Finder.
+- Right-click on a branch in the branch dropdown to delete it. If the branch also exists on a remote, a dialog offers local-only or local + remote deletion.
+- **Changelog** viewer in the sidebar, between Git Reference and Settings — reads this file at runtime so it stays in sync with releases.
+
+### Changed
+- The right diff panel now auto-collapses when the working tree is clean, giving the terminal more room.
+
+### Fixed
+- The snippet wheel no longer flashes around window focus changes. Tap `Ctrl` to summon it as before.
+
+## [1.2.1]
+
+- Fixed `git` path resolution on systems where `/usr/local/bin` is not in `PATH`.
+
+## [1.2.0] and earlier
+
+See the [GitHub releases](https://github.com/JuriKiin/Via/releases) page for older release notes.
