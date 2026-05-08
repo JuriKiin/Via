@@ -757,10 +757,10 @@ function renderBranchTracking(data) {
     el.style.display = "";
 }
 
-async function autoFetchAndRefresh() {
+async function autoFetchAndRefresh(force = false) {
     if (!repoPath) return;
     const now = Date.now();
-    if (now - lastFetchAt < FETCH_THROTTLE_MS) {
+    if (!force && now - lastFetchAt < FETCH_THROTTLE_MS) {
         // Still refresh tracking even if we skip the network fetch
         refreshBranchTracking();
         return;
@@ -768,6 +768,19 @@ async function autoFetchAndRefresh() {
     lastFetchAt = now;
     await window.via.fetchRemote(repoPath); // ignore errors silently — offline / no upstream is fine
     refreshBranchTracking();
+}
+
+async function manualRefresh() {
+    const btn = document.getElementById("refresh-btn");
+    if (btn) btn.classList.add("refreshing");
+    try {
+        await Promise.all([
+            refreshBranchDiff(true),
+            autoFetchAndRefresh(true),
+        ]);
+    } finally {
+        if (btn) btn.classList.remove("refreshing");
+    }
 }
 
 function startAutoFetch() {

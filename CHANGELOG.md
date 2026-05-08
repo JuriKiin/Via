@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 - Ahead/behind indicator next to the current branch name in the sidebar — shows `↑N` (ahead of upstream) and `↓M` (behind upstream) with colour cues. Hover for the full upstream ref.
 - Background `git fetch --prune` runs every 2 minutes for the active repository so the indicator stays fresh without leaving the app.
+- The refresh button in the diff panel now also triggers a `git fetch` (bypassing the auto-fetch throttle) and spins while the fetch is in flight — explicit "give me everything fresh" action.
 
 ### Changed
 - Internal: `runGit` now accepts optional `env` and `timeout` overrides so fetch can disable interactive auth prompts (`GIT_TERMINAL_PROMPT=0`) and fail fast instead of hanging on remotes that need credentials.

@@ -400,7 +400,7 @@
                         onclick="switchBranchDiffMode('line-by-line')">Unified</button>
                     <button class="toggle-btn small" id="diff-mode-split"
                         onclick="switchBranchDiffMode('side-by-side')">Split</button>
-                    <button class="icon-btn" onclick="refreshBranchDiff(true)" title="Refresh">&#8635;</button>
+                    <button class="icon-btn" id="refresh-btn" onclick="manualRefresh()" title="Refresh (also fetches from remote)">&#8635;</button>
                 </div>
             </div>
             <div id="diff-status" class="diff-status"></div>
