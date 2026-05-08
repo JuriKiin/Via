@@ -704,6 +704,57 @@ ipcMain.handle("delete-remote-branch", async (_e, repoPath, remote, branch) => {
   return { ok: true };
 });
 
+ipcMain.handle("git-blame", async (_e, repoPath, file) => {
+  const { valid, path: resolved } = await isGitRepo(repoPath);
+  if (!valid) return { lines: [], error: "Invalid repository" };
+  if (!file) return { lines: [], error: "No file specified" };
+
+  // --line-porcelain emits author / date / summary metadata for every line.
+  // --follow lets blame trace through renames.
+  const result = await runGit(resolved, ["blame", "--line-porcelain", "--follow", "--", file], { timeout: 60000 });
+  if (result.returncode !== 0) {
+    const stderr = (result.stderr || "").trim();
+    if (/is a binary file|binary patch/i.test(stderr)) {
+      return { lines: [], error: "Cannot blame a binary file." };
+    }
+    return { lines: [], error: stderr || "Failed to run git blame" };
+  }
+
+  // Parse porcelain output into per-line entries.
+  const raw = result.stdout.split("\n");
+  const lines = [];
+  const commitCache = {}; // hash → { author, time, summary }
+  let i = 0;
+  while (i < raw.length) {
+    const headerMatch = raw[i].match(/^([0-9a-f]+) \d+ (\d+)(?: \d+)?$/);
+    if (!headerMatch) { i++; continue; }
+    const hash = headerMatch[1];
+    const finalLine = parseInt(headerMatch[2], 10);
+    i++;
+
+    const cached = commitCache[hash] || {};
+    let author = cached.author || "";
+    let time = cached.time || 0;
+    let summary = cached.summary || "";
+
+    while (i < raw.length && !raw[i].startsWith("\t")) {
+      const line = raw[i];
+      if (line.startsWith("author ")) author = line.slice(7);
+      else if (line.startsWith("author-time ")) time = parseInt(line.slice(12), 10) || 0;
+      else if (line.startsWith("summary ")) summary = line.slice(8);
+      i++;
+    }
+    commitCache[hash] = { author, time, summary };
+
+    if (i < raw.length && raw[i].startsWith("\t")) {
+      lines.push({ hash, lineNum: finalLine, code: raw[i].slice(1), author, time, summary });
+      i++;
+    }
+  }
+
+  return { lines, file };
+});
+
 ipcMain.handle("list-stashes", async (_e, repoPath) => {
   const { valid, path: resolved } = await isGitRepo(repoPath);
   if (!valid) return { stashes: [] };

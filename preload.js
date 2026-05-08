@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld("via", {
   deleteRemoteBranch: (repoPath, remote, branch) => ipcRenderer.invoke("delete-remote-branch", repoPath, remote, branch),
   discardFile: (repoPath, file, statusCode) => ipcRenderer.invoke("discard-file", repoPath, file, statusCode),
   discardAll: (repoPath) => ipcRenderer.invoke("discard-all", repoPath),
+  gitBlame: (repoPath, file) => ipcRenderer.invoke("git-blame", repoPath, file),
   listStashes: (repoPath) => ipcRenderer.invoke("list-stashes", repoPath),
   stashDiff: (repoPath, ref) => ipcRenderer.invoke("stash-diff", repoPath, ref),
   listReflog: (repoPath) => ipcRenderer.invoke("list-reflog", repoPath),

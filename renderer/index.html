@@ -64,6 +64,14 @@
                             </svg></span>
                         <span>Snippets</span>
                     </button>
+                    <button class="tool-item" onclick="openTool('blame')" id="tool-blame">
+                        <span class="tool-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                                stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                                <circle cx="12" cy="7" r="4"></circle>
+                            </svg></span>
+                        <span>Blame</span>
+                    </button>
                     <button class="tool-item" onclick="openTool('stashes')" id="tool-stashes">
                         <span class="tool-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
                                 stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -330,6 +338,29 @@
                 </div>
             </div>
 
+            <!-- Blame Overlay -->
+            <div class="tool-overlay" id="blame-overlay" style="display:none;">
+                <div class="tool-overlay-header">
+                    <span class="panel-title">Blame</span>
+                    <div class="panel-actions">
+                        <span id="blame-current-file" class="mono blame-current-file"></span>
+                        <button class="icon-btn" onclick="closeTool()">&times;</button>
+                    </div>
+                </div>
+                <div class="tool-overlay-content blame-content">
+                    <div class="blame-picker">
+                        <div class="autocomplete-wrapper">
+                            <input type="text" id="blame-file-input" placeholder="Type to search files..." autocomplete="off">
+                            <div id="blame-file-dropdown" class="dropdown"></div>
+                        </div>
+                    </div>
+                    <p class="blame-hint">Click any line to view that commit's diff. <strong>⌘+click</strong> a hash to send it to the terminal.</p>
+                    <div id="blame-list" class="blame-list">
+                        <div class="empty-state">Pick a file to see its blame history.</div>
+                    </div>
+                </div>
+            </div>
+
             <!-- Stashes & Reflog Overlay -->
             <div class="tool-overlay" id="stashes-overlay" style="display:none;">
                 <div class="tool-overlay-header">
@@ -448,6 +479,7 @@
     <!-- Context menu for diff file headers -->
     <div class="diff-context-menu" id="diff-context-menu" style="display:none;">
         <div class="diff-context-menu-item" id="diff-context-finder">Open in Finder</div>
+        <div class="diff-context-menu-item" id="diff-context-blame">Blame this file</div>
         <div class="diff-context-menu-item danger" id="diff-context-discard">Discard Changes</div>
     </div>
 
@@ -530,6 +562,18 @@
                         onclick="saveSnippetModal()">Save</button>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <!-- Blame: commit diff modal -->
+    <div class="modal-overlay" id="blame-commit-modal" style="display:none;" onclick="if(event.target.id==='blame-commit-modal') closeBlameCommit()">
+        <div class="modal-content blame-commit-modal-content">
+            <div class="blame-commit-header">
+                <span id="blame-commit-title" class="mono send-to-terminal" title="⌘+click to send hash to terminal"></span>
+                <span id="blame-commit-summary" class="blame-commit-summary"></span>
+                <button class="icon-btn" onclick="closeBlameCommit()">&times;</button>
+            </div>
+            <div id="blame-commit-content" class="diff-container"></div>
         </div>
     </div>
 

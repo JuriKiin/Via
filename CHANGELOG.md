@@ -5,6 +5,16 @@ All notable changes to Via will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.8.0] - 2026-05-08
+
+### Added
+- New **Blame** tool in the sidebar. Pick any tracked file (autocomplete) and get a line-by-line view of who last touched each line, when, and the short hash.
+- Consecutive lines from the same commit are grouped visually with an accent-coloured left border so it's easy to see "this whole block came from the same change".
+- Click any line to open that commit's full diff in a modal (Esc or click outside to close).
+- ⌘+click any hash in the blame view to send it to the terminal. Hashes carry the full 40-char SHA, not the truncated display.
+- Right-click a file in the right diff panel → **Blame this file** to jump straight from a working-tree change into its history.
+- Blame uses `git blame --line-porcelain --follow` so it traces through file renames automatically. Uncommitted lines (still in your working tree) are flagged as `(uncommitted)` and not clickable.
+
 ## [1.7.0] - 2026-05-08
 
 ### Added
