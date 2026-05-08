@@ -64,6 +64,15 @@
                             </svg></span>
                         <span>Snippets</span>
                     </button>
+                    <button class="tool-item" onclick="openTool('stashes')" id="tool-stashes">
+                        <span class="tool-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                                stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <polyline points="21 8 21 21 3 21 3 8"></polyline>
+                                <rect x="1" y="3" width="22" height="5"></rect>
+                                <line x1="10" y1="12" x2="14" y2="12"></line>
+                            </svg></span>
+                        <span>Stashes &amp; Logs</span>
+                    </button>
                 </div>
             </div>
 
@@ -317,6 +326,31 @@
                                 specific file</span></div>
                         <div class="git-cmd"><code>git cherry-pick &lt;commit&gt;</code><span>Apply a specific commit to
                                 the current branch</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Stashes & Reflog Overlay -->
+            <div class="tool-overlay" id="stashes-overlay" style="display:none;">
+                <div class="tool-overlay-header">
+                    <span class="panel-title">Stashes &amp; Logs</span>
+                    <div class="panel-actions">
+                        <button class="toggle-btn small active" id="stashes-tab-stashes" onclick="switchStashTab('stashes')">Stashes</button>
+                        <button class="toggle-btn small" id="stashes-tab-reflog" onclick="switchStashTab('reflog')">Reflog</button>
+                        <button class="icon-btn refresh-btn" onclick="loadStashesView()" title="Refresh">&#8635;</button>
+                        <button class="icon-btn" onclick="closeTool()">&times;</button>
+                    </div>
+                </div>
+                <div class="tool-overlay-content stashes-content">
+                    <div id="stashes-list" class="stashes-list">
+                        <div class="loading">Loading...</div>
+                    </div>
+                    <div id="stash-diff-viewer" class="stash-diff-viewer" style="display:none;">
+                        <div class="stash-diff-header">
+                            <span id="stash-diff-title" class="mono"></span>
+                            <button class="icon-btn" onclick="closeStashDiff()">&times;</button>
+                        </div>
+                        <div id="stash-diff-content" class="diff-container"></div>
                     </div>
                 </div>
             </div>

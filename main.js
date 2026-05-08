@@ -704,6 +704,60 @@ ipcMain.handle("delete-remote-branch", async (_e, repoPath, remote, branch) => {
   return { ok: true };
 });
 
+ipcMain.handle("list-stashes", async (_e, repoPath) => {
+  const { valid, path: resolved } = await isGitRepo(repoPath);
+  if (!valid) return { stashes: [] };
+
+  const result = await runGit(resolved, ["stash", "list", "--pretty=format:%gd|%h|%cr|%gs"]);
+  if (result.returncode !== 0) return { stashes: [] };
+
+  const stashes = result.stdout.trim().split("\n").filter(Boolean).map((line) => {
+    const parts = line.split("|");
+    return {
+      ref: parts[0] || "",
+      hash: parts[1] || "",
+      date: parts[2] || "",
+      message: parts.slice(3).join("|"),
+    };
+  });
+  return { stashes };
+});
+
+ipcMain.handle("stash-diff", async (_e, repoPath, ref) => {
+  const { valid, path: resolved } = await isGitRepo(repoPath);
+  if (!valid) return { diff: "", error: "Invalid repository" };
+  if (!ref) return { diff: "", error: "No stash ref" };
+
+  const result = await runGit(resolved, ["stash", "show", "-p", ref]);
+  if (result.returncode !== 0) return { diff: "", error: (result.stderr || "").trim() };
+
+  let diff = result.stdout;
+  const maxSize = 500 * 1024;
+  if (diff.length > maxSize) {
+    diff = diff.slice(0, maxSize) + "\n\n... diff truncated (exceeded 500KB) ...";
+  }
+  return { diff };
+});
+
+ipcMain.handle("list-reflog", async (_e, repoPath) => {
+  const { valid, path: resolved } = await isGitRepo(repoPath);
+  if (!valid) return { entries: [] };
+
+  const result = await runGit(resolved, ["reflog", "--pretty=format:%h|%gd|%gs|%cr", "-n", "200"]);
+  if (result.returncode !== 0) return { entries: [] };
+
+  const entries = result.stdout.trim().split("\n").filter(Boolean).map((line) => {
+    const parts = line.split("|");
+    return {
+      hash: parts[0] || "",
+      ref: parts[1] || "",
+      action: parts[2] || "",
+      date: parts[3] || "",
+    };
+  });
+  return { entries };
+});
+
 ipcMain.handle("get-changelog", async () => {
   const fs = require("fs");
   const filePath = path.join(__dirname, "CHANGELOG.md");

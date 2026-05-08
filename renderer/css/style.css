@@ -1844,6 +1844,98 @@ input[type="date"]:focus {
     opacity: 0.6;
 }
 
+/* ── Stashes & Reflog ─────────────────────────────────────────────────────── */
+.stashes-content {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.stashes-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.stash-row,
+.reflog-row {
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.stash-row-main,
+.reflog-row-main {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: 12px;
+}
+
+.stash-ref,
+.stash-hash,
+.reflog-ref,
+.reflog-hash {
+    color: var(--accent);
+    font-weight: 500;
+    padding: 1px 5px;
+    border-radius: 3px;
+    background: var(--bg);
+    font-size: 11px;
+}
+
+.stash-message,
+.reflog-action {
+    color: var(--text);
+    flex: 1;
+    min-width: 0;
+}
+
+.stash-date,
+.reflog-date {
+    color: var(--text-secondary);
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.stash-row-actions,
+.reflog-row-actions {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.stash-diff-viewer {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface-alt);
+    max-height: 70vh;
+    overflow: hidden;
+}
+
+.stash-diff-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+}
+
+#stash-diff-content {
+    flex: 1;
+    overflow: auto;
+    padding: 8px;
+}
+
 /* ── Send-to-terminal (⌘+click affordance) ──────────────────────────────── */
 body.cmd-pressed .send-to-terminal {
     cursor: copy;

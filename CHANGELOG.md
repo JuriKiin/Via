@@ -5,6 +5,15 @@ All notable changes to Via will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.7.0] - 2026-05-08
+
+### Added
+- New **Stashes & Logs** tool in the sidebar (under Snippets). Two tabs in one view:
+  - **Stashes**: lists every entry from `git stash list` with the ref, hash, message, and relative date. Each row has compact action buttons — **View diff**, **Apply ▶**, **Pop ▶**, **Drop ▶** — that pre-fill the terminal with the matching `git stash` command (won't auto-execute, you review and hit Enter).
+  - **Reflog**: shows the last 200 reflog entries (`HEAD@{N}`, hash, action, date). Per-row actions: **View diff**, **Reset to here ▶** (sends `git reset --hard <hash>`).
+- Stash refs (`stash@{0}`), reflog refs (`HEAD@{N}`), and all hashes in either view are ⌘+click sendable too.
+- Stash and reflog diffs render inline with the same diff2html viewer used everywhere else, including the collapse-per-file behaviour.
+
 ## [1.6.0] - 2026-05-08
 
 ### Added
