@@ -1,14 +1,11 @@
 // ── State ────────────────────────────────────────────────────────────────────
 let repoPath = "";
-let selectedFiles = [];
 let githubBaseUrl = null;
-let searchResults = [];
-let currentDiffMode = "line-by-line";
-let currentDiffText = "";
 let branchDiffMode = "line-by-line";
 let branchDiffTimer = null;
 let lastDiffStatus = "";
 let lastDiffText = "";
+let lastImageFiles = [];
 
 // Terminals: { id, term, fitAddon, containerEl, name }
 let terminals = [];
@@ -100,20 +97,37 @@ function renderSavedRepos() {
 
     if (repos.length === 0) {
         container.innerHTML = '<p class="empty-repos">No repositories yet</p>';
-        return;
+    } else {
+        container.innerHTML = repos
+            .map(
+                (r) => `
+                <div class="repo-item ${r.path === repoPath ? "active" : ""}" onclick="selectRepo('${escapeHtml(r.path)}')" oncontextmenu="showRepoContextMenu(event, '${escapeHtml(r.path)}')">
+                    <div class="repo-item-info">
+                        <span class="repo-item-name">${escapeHtml(r.name)}${r.isWorktree ? '<span class="worktree-badge">worktree</span>' : ''}</span>
+                        <span class="repo-item-path">${escapeHtml(r.path)}</span>
+                    </div>
+                    <button class="repo-remove-btn" onclick="event.stopPropagation(); removeRepo('${escapeHtml(r.path)}')" title="Remove">&times;</button>
+                </div>`
+            )
+            .join("");
     }
 
+    renderCollapsedRepos();
+}
+
+function renderCollapsedRepos() {
+    const container = document.getElementById("collapsed-repos");
+    if (!container) return;
+    const repos = [...getSavedRepos(), ...worktreeRepos];
     container.innerHTML = repos
-        .map(
-            (r) => `
-            <div class="repo-item ${r.path === repoPath ? "active" : ""}" onclick="selectRepo('${escapeHtml(r.path)}')" oncontextmenu="showRepoContextMenu(event, '${escapeHtml(r.path)}')">
-                <div class="repo-item-info">
-                    <span class="repo-item-name">${escapeHtml(r.name)}${r.isWorktree ? '<span class="worktree-badge">worktree</span>' : ''}</span>
-                    <span class="repo-item-path">${escapeHtml(r.path)}</span>
-                </div>
-                <button class="repo-remove-btn" onclick="event.stopPropagation(); removeRepo('${escapeHtml(r.path)}')" title="Remove">&times;</button>
-            </div>`
-        )
+        .map((r) => {
+            const letter = (r.name || "?").charAt(0);
+            const isActive = r.path === repoPath;
+            const isWorktree = !!r.isWorktree;
+            const escPath = escapeHtml(r.path);
+            const tooltip = `${r.name}${isWorktree ? " (worktree)" : ""}`;
+            return `<button class="collapsed-repo-item${isActive ? " active" : ""}${isWorktree ? " worktree" : ""}" onclick="selectRepo('${escPath}')" oncontextmenu="showRepoContextMenu(event, '${escPath}')" data-tooltip="${escapeHtml(tooltip)}" aria-label="${escapeHtml(tooltip)}">${escapeHtml(letter)}</button>`;
+        })
         .join("");
 }
 
@@ -129,8 +143,6 @@ async function selectRepo(path) {
         }
 
         repoPath = data.path;
-        selectedFiles = [];
-        renderChips();
         renderSavedRepos();
 
         document.getElementById("branch-info").style.display = "";
@@ -619,6 +631,7 @@ async function refreshBranchDiff(force) {
             }
         });
     }
+    lastImageFiles = imageFiles;
 
     const container = document.getElementById("branch-diff-container");
     if (!newDiff && imageFiles.length === 0) {
@@ -716,6 +729,57 @@ async function discardAllChanges() {
 function startDiffPolling() {
     stopDiffPolling();
     branchDiffTimer = setInterval(refreshBranchDiff, 10000);
+}
+
+// ── Diff pop-out window ─────────────────────────────────────────────────────
+
+let diffPopoutOpen = false;
+
+function getActiveRepoName() {
+    const all = [...getSavedRepos(), ...worktreeRepos];
+    const found = all.find((r) => r.path === repoPath);
+    return found ? found.name : "";
+}
+
+function buildDiffPopoutPayload() {
+    return {
+        repoName: getActiveRepoName(),
+        repoPath,
+        branch: document.getElementById("current-branch-label")?.textContent || "",
+        diff: lastDiffText,
+        statusHtml: document.getElementById("diff-status")?.innerHTML || "",
+        imageFiles: lastImageFiles.slice(),
+    };
+}
+
+function pushDiffToPopout() {
+    if (!diffPopoutOpen) return;
+    window.via.diffPopupUpdate(buildDiffPopoutPayload());
+}
+
+async function toggleDiffPopout() {
+    if (diffPopoutOpen) {
+        window.via.diffPopupClose();
+        return; // diffPopoutOpen flips back to false in onDiffPopupClosed
+    }
+    if (!repoPath) {
+        alert("Open a repository first.");
+        return;
+    }
+    diffPopoutOpen = true;
+    document.querySelector(".app-layout").classList.add("diff-panel-popped-out");
+    document.getElementById("diff-popout-btn")?.classList.add("active");
+    await window.via.openDiffPopup(buildDiffPopoutPayload());
+}
+
+if (window.via.onDiffPopupClosed) {
+    window.via.onDiffPopupClosed(() => {
+        diffPopoutOpen = false;
+        document.querySelector(".app-layout").classList.remove("diff-panel-popped-out");
+        document.getElementById("diff-popout-btn")?.classList.remove("active");
+        // Force a re-render of the in-app diff panel since it was hidden.
+        refreshBranchDiff(true);
+    });
 }
 
 function stopDiffPolling() {
@@ -879,17 +943,20 @@ function stopAutoFetch() {
 // ── Tools ────────────────────────────────────────────────────────────────────
 
 function openTool(toolId) {
-    // Deactivate all tools
+    // Deactivate all tools (expanded sidebar + collapsed rail)
     document.querySelectorAll(".tool-item").forEach((t) => t.classList.remove("active"));
+    document.querySelectorAll(".collapsed-tool").forEach((t) => {
+        t.classList.toggle("active", t.dataset.tool === toolId);
+    });
 
     // Hide all overlays
-    document.getElementById("tool-overlay").style.display = "none";
     document.getElementById("preferences-overlay").style.display = "none";
     document.getElementById("git-reference-overlay").style.display = "none";
     document.getElementById("snippets-overlay").style.display = "none";
     document.getElementById("changelog-overlay").style.display = "none";
     document.getElementById("stashes-overlay").style.display = "none";
     document.getElementById("blame-overlay").style.display = "none";
+    document.getElementById("history-overlay").style.display = "none";
     document.getElementById("terminal-header").style.display = "";
 
     if (toolId === "terminal") {
@@ -899,22 +966,6 @@ function openTool(toolId) {
             setTimeout(() => entry.fitAddon.fit(), 50);
         }
         return;
-    }
-
-    if (toolId === "commit-finder") {
-        if (!repoPath) {
-            alert("Please select a repository first.");
-            return;
-        }
-        document.getElementById("terminal-header").style.display = "none";
-        document.getElementById("tool-overlay").style.display = "flex";
-        document.getElementById("tool-overlay-title").textContent = "Search Commits";
-        document.getElementById("tool-commit-finder").classList.add("active");
-
-        document.getElementById("cf-detail").style.display = "none";
-        document.getElementById("cf-file-section").style.display = "";
-        document.querySelectorAll(".tool-card").forEach((c) => (c.style.display = ""));
-        document.querySelectorAll("#search-commits-view > section").forEach((s) => (s.style.display = ""));
     }
 
     if (toolId === "preferences") {
@@ -966,212 +1017,21 @@ function openTool(toolId) {
         document.getElementById("tool-blame").classList.add("active");
         document.getElementById("blame-file-input").focus();
     }
+
+    if (toolId === "history") {
+        if (!repoPath) {
+            alert("Please select a repository first.");
+            return;
+        }
+        document.getElementById("terminal-header").style.display = "none";
+        document.getElementById("history-overlay").style.display = "flex";
+        document.getElementById("tool-history").classList.add("active");
+        loadHistory(true);
+    }
 }
 
 function closeTool() {
     openTool("terminal");
-}
-
-// ── Search Commits ───────────────────────────────────────────────────────────
-
-const cfFileInput = document.getElementById("cf-file-input");
-const cfFileDropdown = document.getElementById("cf-file-dropdown");
-
-const cfSearchFiles = debounce(async (query) => {
-    if (!repoPath || query.length < 1) {
-        cfFileDropdown.style.display = "none";
-        return;
-    }
-
-    const data = await window.via.listFiles(repoPath, query);
-    const filtered = data.files.filter((f) => !selectedFiles.includes(f));
-
-    if (filtered.length === 0) {
-        cfFileDropdown.style.display = "none";
-        return;
-    }
-
-    cfFileDropdown.innerHTML = filtered
-        .map((f) => {
-            const highlighted = highlightMatch(f, query);
-            return `<div class="dropdown-item" onmousedown="cfAddFile('${escapeHtml(f)}')">${highlighted}</div>`;
-        })
-        .join("");
-    cfFileDropdown.style.display = "block";
-}, 300);
-
-cfFileInput.addEventListener("input", (e) => cfSearchFiles(e.target.value));
-cfFileInput.addEventListener("focus", (e) => {
-    if (e.target.value) cfSearchFiles(e.target.value);
-});
-cfFileInput.addEventListener("blur", () => {
-    setTimeout(() => (cfFileDropdown.style.display = "none"), 150);
-});
-cfFileInput.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") cfFileDropdown.style.display = "none";
-});
-
-function cfAddFile(filename) {
-    if (selectedFiles.includes(filename)) return;
-    selectedFiles.push(filename);
-    cfFileInput.value = "";
-    cfFileDropdown.style.display = "none";
-    renderChips();
-}
-
-function cfRemoveFile(filename) {
-    selectedFiles = selectedFiles.filter((f) => f !== filename);
-    renderChips();
-}
-
-function renderChips() {
-    const container = document.getElementById("cf-file-chips");
-    container.innerHTML = selectedFiles
-        .map(
-            (f) =>
-                `<span class="chip">${escapeHtml(f)} <button onclick="cfRemoveFile('${escapeHtml(f)}')">&times;</button></span>`
-        )
-        .join("");
-}
-
-function applyQuickFilter(days) {
-    const end = new Date();
-    const start = new Date();
-    start.setDate(end.getDate() - days);
-
-    document.getElementById("cf-start-date").value = formatISODate(start);
-    document.getElementById("cf-end-date").value = formatISODate(end);
-
-    document.querySelectorAll(".quick-filter").forEach((b) => b.classList.remove("active"));
-    const btn = document.querySelector(`.quick - filter[onclick = "applyQuickFilter(${days})"]`);
-    if (btn) btn.classList.add("active");
-}
-
-document.getElementById("cf-start-date").addEventListener("input", () => {
-    document.querySelectorAll(".quick-filter").forEach((b) => b.classList.remove("active"));
-});
-document.getElementById("cf-end-date").addEventListener("input", () => {
-    document.querySelectorAll(".quick-filter").forEach((b) => b.classList.remove("active"));
-});
-
-async function cfSearch() {
-    const startDate = document.getElementById("cf-start-date").value;
-    const endDate = document.getElementById("cf-end-date").value;
-    const resultsSection = document.getElementById("cf-results");
-    const resultsList = document.getElementById("cf-results-list");
-    const heading = document.getElementById("cf-results-heading");
-
-    if (selectedFiles.length === 0) {
-        alert("Please select at least one file.");
-        return;
-    }
-    if (!startDate || !endDate) {
-        alert("Please select both start and end dates.");
-        return;
-    }
-
-    resultsList.innerHTML = '<div class="loading">Searching commits...</div>';
-    resultsSection.style.display = "";
-
-    const data = await window.via.searchCommits(repoPath, selectedFiles, startDate, endDate);
-
-    searchResults = data.commits || [];
-
-    if (searchResults.length === 0) {
-        heading.textContent = "";
-        resultsList.innerHTML = '<p class="empty-state">No commits matched your criteria.</p>';
-    } else {
-        const label = data.truncated
-            ? "200+ commits (showing 200)"
-            : `${searchResults.length} commit${searchResults.length === 1 ? "" : "s"} `;
-        heading.textContent = label;
-        resultsList.innerHTML = searchResults
-            .map(
-                (c, i) => `
-                <div class="commit-row" onclick="if(!event.target.closest('a')) cfShowDetail(${i})">
-                    <span class="commit-hash send-to-terminal" data-send-value="${escapeHtml(c.hash)}" title="⌘+click to send full hash to terminal">${c.hash.slice(0, 8)}</span>
-                    <span class="commit-message">${linkifyCommitMessage(c.message, githubBaseUrl)}</span>
-                    <span class="commit-meta">
-                        <span>${escapeHtml(c.author)}</span>
-                        <span>${formatDate(c.date)}</span>
-                    </span>
-                </div>`
-            )
-            .join("");
-    }
-}
-
-async function cfShowDetail(index) {
-    const commit = searchResults[index];
-    if (!commit) return;
-
-    document.getElementById("cf-results").style.display = "none";
-    document.getElementById("cf-file-section").style.display = "none";
-    document.querySelectorAll(".tool-card").forEach((c) => (c.style.display = "none"));
-    document.querySelectorAll("#search-commits-view > section").forEach((s) => (s.style.display = "none"));
-
-    const detail = document.getElementById("cf-detail");
-    detail.style.display = "";
-
-    document.getElementById("cf-detail-message").innerHTML = linkifyCommitMessage(commit.message, githubBaseUrl);
-    document.getElementById("cf-detail-hash").textContent = commit.hash;
-    document.getElementById("cf-detail-author").textContent = commit.author;
-    document.getElementById("cf-detail-date").textContent = formatDate(commit.date);
-
-    const ghLink = document.getElementById("cf-detail-github-link");
-    if (githubBaseUrl) {
-        ghLink.href = `${githubBaseUrl}/commit/${commit.hash}`;
-        ghLink.style.display = "";
-    } else {
-        ghLink.style.display = "none";
-    }
-
-    const diffContainer = document.getElementById("cf-detail-diff");
-    diffContainer.innerHTML = '<div class="loading">Loading diff...</div>';
-
-    const data = await window.via.getDiff(repoPath, commit.hash, selectedFiles);
-
-    currentDiffText = data.diff || "";
-
-    if (!currentDiffText) {
-        diffContainer.innerHTML = '<p class="empty-state">No diff available.</p>';
-        return;
-    }
-
-    cfRenderDiff();
-}
-
-function cfRenderDiff() {
-    const diffContainer = document.getElementById("cf-detail-diff");
-    if (!currentDiffText) return;
-
-    const targetElement = document.createElement("div");
-    diffContainer.innerHTML = "";
-    diffContainer.appendChild(targetElement);
-
-    const diff2htmlUi = new Diff2HtmlUI(targetElement, currentDiffText, {
-        drawFileList: true,
-        matching: "lines",
-        outputFormat: currentDiffMode,
-        highlight: true,
-    });
-    diff2htmlUi.draw();
-    diff2htmlUi.highlightCode();
-}
-
-function cfSwitchDiffMode(mode, btn) {
-    currentDiffMode = mode;
-    document.querySelectorAll("#cf-detail .toggle-btn").forEach((b) => b.classList.remove("active"));
-    btn.classList.add("active");
-    cfRenderDiff();
-}
-
-function cfBackToResults() {
-    document.getElementById("cf-detail").style.display = "none";
-    document.getElementById("cf-file-section").style.display = "";
-    document.querySelectorAll(".tool-card").forEach((c) => (c.style.display = ""));
-    document.querySelectorAll("#search-commits-view > section").forEach((s) => (s.style.display = ""));
-    document.getElementById("cf-results").style.display = "";
 }
 
 // ── Resizable Diff Panel ─────────────────────────────────────────────────────
@@ -1493,21 +1353,15 @@ function setupDiffContextMenus(container) {
     });
 }
 
-// Patch refreshBranchDiff to add collapsibility + context menus after rendering
+// Patch refreshBranchDiff to add collapsibility + context menus after rendering,
+// and to push the latest diff state into the pop-out window if it's open.
 const _origRefreshBranchDiff = refreshBranchDiff;
-refreshBranchDiff = async function () {
-    await _origRefreshBranchDiff();
+refreshBranchDiff = async function (...args) {
+    await _origRefreshBranchDiff(...args);
     const container = document.getElementById("branch-diff-container");
     setupCollapsibleDiffs(container);
     setupDiffContextMenus(container);
-};
-
-// Patch cfRenderDiff too
-const _origCfRenderDiff = cfRenderDiff;
-cfRenderDiff = function () {
-    _origCfRenderDiff();
-    const container = document.getElementById("cf-detail-diff");
-    setupCollapsibleDiffs(container);
+    pushDiffToPopout();
 };
 
 // ── Sidebar Toggle ──────────────────────────────────────────────────────────
@@ -1517,7 +1371,7 @@ function updateDragBarOffset() {
     const dragBar = document.querySelector(".drag-bar");
     if (!dragBar) return;
     if (layout.classList.contains("sidebar-collapsed")) {
-        dragBar.style.left = "36px";
+        dragBar.style.left = "48px";
     } else {
         const sidebar = document.getElementById("sidebar");
         dragBar.style.left = (sidebar.offsetWidth || 0) + "px";
@@ -1883,6 +1737,10 @@ function openChangelogOnGithub() {
     window.via.openExternal("https://github.com/JuriKiin/Via/blob/main/CHANGELOG.md");
 }
 
+function openReleasesOnGithub() {
+    window.via.openExternal("https://github.com/JuriKiin/Via/releases");
+}
+
 // ── Stashes & Reflog ────────────────────────────────────────────────────────
 
 let activeStashTab = "stashes";
@@ -2106,7 +1964,11 @@ async function loadBlame(file) {
     }).join("");
 }
 
-async function viewBlameCommit(hash) {
+async function viewBlameCommit(hash, summaryText) {
+    return viewCommitInModal(hash, summaryText);
+}
+
+async function viewCommitInModal(hash, summaryText) {
     const modal = document.getElementById("blame-commit-modal");
     const title = document.getElementById("blame-commit-title");
     const summary = document.getElementById("blame-commit-summary");
@@ -2114,7 +1976,7 @@ async function viewBlameCommit(hash) {
 
     title.textContent = hash;
     title.dataset.sendValue = hash;
-    summary.textContent = "";
+    summary.textContent = summaryText || "";
     content.innerHTML = '<div class="loading">Loading diff...</div>';
     modal.style.display = "flex";
 
@@ -2143,6 +2005,220 @@ function closeBlameCommit() {
     document.getElementById("blame-commit-content").innerHTML = "";
 }
 
+// ── History ─────────────────────────────────────────────────────────────────
+
+const HISTORY_PAGE_SIZE = 50;
+let historyAllBranches = false;
+let historySkip = 0;
+let historyHasMore = false;
+let historyFilters = { files: [], after: "", before: "" };
+
+function activeHistoryFilterCount() {
+    let n = 0;
+    if (historyFilters.files.length) n += 1;
+    if (historyFilters.after || historyFilters.before) n += 1;
+    return n;
+}
+
+function updateHistoryFilterBadge() {
+    const count = activeHistoryFilterCount();
+    const badge = document.getElementById("history-filters-count");
+    const clear = document.getElementById("history-filters-clear");
+    if (count > 0) {
+        badge.textContent = count;
+        badge.style.display = "";
+        clear.style.display = "";
+    } else {
+        badge.style.display = "none";
+        clear.style.display = "none";
+    }
+}
+
+async function loadHistory(reset) {
+    if (reset) {
+        historySkip = 0;
+        document.getElementById("history-list").innerHTML = '<div class="loading">Loading...</div>';
+    }
+
+    const branchEl = document.getElementById("current-branch-label");
+    document.getElementById("history-current-branch").textContent =
+        historyAllBranches ? "(all branches)" : (branchEl ? branchEl.textContent : "");
+
+    const data = await window.via.listHistory(repoPath, {
+        skip: historySkip,
+        limit: HISTORY_PAGE_SIZE,
+        allBranches: historyAllBranches,
+        files: historyFilters.files,
+        after: historyFilters.after,
+        before: historyFilters.before,
+    });
+
+    historyHasMore = !!data.hasMore;
+    historySkip += (data.commits || []).length;
+
+    const html = (data.commits || []).map(renderHistoryRow).join("");
+    const list = document.getElementById("history-list");
+    if (reset) {
+        list.innerHTML = html || '<p class="empty-state">No commits match the current filters.</p>';
+    } else {
+        list.insertAdjacentHTML("beforeend", html);
+    }
+
+    // Show a small results summary when filters are active
+    const summaryEl = document.getElementById("history-results-summary");
+    if (activeHistoryFilterCount() > 0 && reset) {
+        const shown = (data.commits || []).length;
+        const more = data.hasMore ? "+" : "";
+        summaryEl.textContent = `Showing ${shown}${more} commit${shown === 1 ? "" : "s"} matching filters.`;
+        summaryEl.style.display = "";
+    } else if (!activeHistoryFilterCount()) {
+        summaryEl.style.display = "none";
+    }
+
+    document.getElementById("history-load-more-wrap").style.display = historyHasMore ? "" : "none";
+    updateHistoryFilterBadge();
+}
+
+function renderHistoryRow(c) {
+    const escapedHash = escapeHtml(c.hash);
+    const refsHtml = (c.refs || []).map((ref) => {
+        const isCurrent = /^HEAD\s*->/i.test(ref);
+        const isTag = /^tag:/i.test(ref);
+        const cleanRef = ref.replace(/^tag:\s*/i, "").replace(/^HEAD\s*->\s*/i, "");
+        const cls = isCurrent ? "history-ref current" : isTag ? "history-ref tag" : "history-ref";
+        const label = isCurrent ? `HEAD → ${cleanRef}` : isTag ? `tag: ${cleanRef}` : cleanRef;
+        return `<span class="${cls}">${escapeHtml(label)}</span>`;
+    }).join("");
+
+    return `
+        <div class="history-row" onclick="if(!event.target.closest('a') && !event.metaKey) viewCommitInModal('${escapedHash}', ${JSON.stringify(c.message)})">
+            <span class="commit-hash send-to-terminal mono" data-send-value="${escapedHash}" title="⌘+click to send full hash">${escapeHtml(c.shortHash)}</span>
+            <span class="history-message">${linkifyCommitMessage(c.message, githubBaseUrl)}</span>
+            ${refsHtml ? `<span class="history-refs">${refsHtml}</span>` : ""}
+            <span class="history-author">${escapeHtml(c.author)}</span>
+            <span class="history-date">${escapeHtml(c.date)}</span>
+        </div>
+    `;
+}
+
+function loadMoreHistory() {
+    loadHistory(false);
+}
+
+function switchHistoryScope(allBranches) {
+    historyAllBranches = !!allBranches;
+    document.getElementById("history-scope-current").classList.toggle("active", !allBranches);
+    document.getElementById("history-scope-all").classList.toggle("active", !!allBranches);
+    loadHistory(true);
+}
+
+// ── History filters ────────────────────────────────────────────────────────
+
+function toggleHistoryFilters() {
+    const body = document.getElementById("history-filters-body");
+    const chevron = document.querySelector(".history-filters-chevron");
+    const expanded = body.style.display !== "none";
+    body.style.display = expanded ? "none" : "";
+    if (chevron) chevron.textContent = expanded ? "▶" : "▼";
+}
+
+const debouncedHistoryReload = debounce(() => loadHistory(true), 350);
+
+const historyFileSearch = debounce(async (query) => {
+    const dropdown = document.getElementById("history-file-dropdown");
+    if (!repoPath || !query) {
+        dropdown.style.display = "none";
+        return;
+    }
+    const data = await window.via.listFiles(repoPath, query);
+    const filtered = (data.files || []).filter((f) => !historyFilters.files.includes(f));
+    if (!filtered.length) {
+        dropdown.style.display = "none";
+        return;
+    }
+    dropdown.innerHTML = filtered.map((f) => {
+        const highlighted = highlightMatch(f, query);
+        return `<div class="dropdown-item" onmousedown="historyAddFile('${escapeHtml(f.replace(/'/g, "\\'"))}')">${highlighted}</div>`;
+    }).join("");
+    dropdown.style.display = "block";
+}, 250);
+
+(function () {
+    const input = document.getElementById("history-file-input");
+    if (!input) return;
+    input.addEventListener("input", (e) => historyFileSearch(e.target.value));
+    input.addEventListener("focus", (e) => { if (e.target.value) historyFileSearch(e.target.value); });
+    input.addEventListener("blur", () => {
+        setTimeout(() => { document.getElementById("history-file-dropdown").style.display = "none"; }, 150);
+    });
+
+    const start = document.getElementById("history-start-date");
+    const end = document.getElementById("history-end-date");
+    if (start) start.addEventListener("input", () => {
+        historyFilters.after = start.value;
+        clearHistoryQuickFilterActive();
+        debouncedHistoryReload();
+    });
+    if (end) end.addEventListener("input", () => {
+        historyFilters.before = end.value;
+        clearHistoryQuickFilterActive();
+        debouncedHistoryReload();
+    });
+})();
+
+function historyAddFile(filename) {
+    if (historyFilters.files.includes(filename)) return;
+    historyFilters.files.push(filename);
+    document.getElementById("history-file-input").value = "";
+    document.getElementById("history-file-dropdown").style.display = "none";
+    renderHistoryChips();
+    loadHistory(true);
+}
+
+function historyRemoveFile(filename) {
+    historyFilters.files = historyFilters.files.filter((f) => f !== filename);
+    renderHistoryChips();
+    loadHistory(true);
+}
+
+function renderHistoryChips() {
+    const container = document.getElementById("history-file-chips");
+    container.innerHTML = historyFilters.files
+        .map((f) => `<span class="chip">${escapeHtml(f)} <button onclick="historyRemoveFile('${escapeHtml(f.replace(/'/g, "\\'"))}')">&times;</button></span>`)
+        .join("");
+}
+
+function applyHistoryQuickFilter(days, btn) {
+    const end = new Date();
+    const start = new Date();
+    start.setDate(end.getDate() - days);
+    const startISO = formatISODate(start);
+    const endISO = formatISODate(end);
+
+    document.getElementById("history-start-date").value = startISO;
+    document.getElementById("history-end-date").value = endISO;
+    historyFilters.after = startISO;
+    historyFilters.before = endISO;
+
+    clearHistoryQuickFilterActive();
+    if (btn) btn.classList.add("active");
+    loadHistory(true);
+}
+
+function clearHistoryQuickFilterActive() {
+    document.querySelectorAll(".history-quick-filter").forEach((b) => b.classList.remove("active"));
+}
+
+function clearHistoryFilters() {
+    historyFilters = { files: [], after: "", before: "" };
+    document.getElementById("history-file-input").value = "";
+    document.getElementById("history-start-date").value = "";
+    document.getElementById("history-end-date").value = "";
+    clearHistoryQuickFilterActive();
+    renderHistoryChips();
+    loadHistory(true);
+}
+
 document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
         const modal = document.getElementById("blame-commit-modal");
@@ -2161,7 +2237,14 @@ window.via.onShortcut((action) => {
             openTool("terminal");
             break;
         case "open-search":
-            openTool("commit-finder");
+            openTool("history");
+            // Auto-expand the filters panel when the user invoked Cmd+F.
+            setTimeout(() => {
+                const body = document.getElementById("history-filters-body");
+                if (body && body.style.display === "none") toggleHistoryFilters();
+                const input = document.getElementById("history-file-input");
+                if (input) input.focus();
+            }, 50);
             break;
         case "new-terminal":
             openTool("terminal");
@@ -2395,14 +2478,60 @@ function loadSavedTheme() {
 
 // ── Init ─────────────────────────────────────────────────────────────────────
 
+function hideAppSplash() {
+    const splash = document.getElementById("app-splash");
+    if (!splash || splash.dataset.hiding === "1") return;
+    splash.dataset.hiding = "1";
+    splash.style.transition = "opacity 0.2s ease";
+    splash.style.opacity = "0";
+    splash.style.pointerEvents = "none"; // immediately stop blocking clicks
+    setTimeout(() => splash.remove(), 220);
+}
+
 (function () {
+    // Light, sync-only setup so the splash gets a clean first paint with the
+    // animation already running before any heavy work hits the main thread.
     loadSavedTheme();
-    const repos = getSavedRepos();
-    if (repos.length > 0) {
-        selectRepo(repos[0].path);
-    } else {
-        startTerminal();
+
+    // Defer heavy init (xterm Terminal construction, PTY spawn, repo validate)
+    // to after the splash has painted. requestAnimationFrame ensures the
+    // splash animation has at least one rendered frame before we block the
+    // main thread, so the progress bar visibly moves rather than appearing
+    // stuck.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+        const repos = getSavedRepos();
+        if (repos.length > 0) {
+            selectRepo(repos[0].path);
+        } else {
+            startTerminal();
+        }
+    }));
+
+    // Hide the splash on the most user-meaningful "ready" signal. Whichever
+    // of these fires first wins; hideAppSplash is idempotent.
+    //
+    //  1. First terminal output — PTY shell is alive and the user can type
+    //  2. window 'load' — all subresources finished loading
+    //  3. Hard 1.5s fallback in case neither fires (e.g. no repo, no terminal)
+
+    if (window.via && window.via.onTerminalOutput) {
+        let firedFirstOutput = false;
+        window.via.onTerminalOutput(() => {
+            if (firedFirstOutput) return;
+            firedFirstOutput = true;
+            hideAppSplash();
+        });
     }
+
+    if (document.readyState === "complete") {
+        requestAnimationFrame(hideAppSplash);
+    } else {
+        window.addEventListener("load", () => {
+            requestAnimationFrame(hideAppSplash);
+        }, { once: true });
+    }
+
+    setTimeout(hideAppSplash, 1500);
 })();
 
 // ── Snippets / Aliases ───────────────────────────────────────────────────────

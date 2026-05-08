@@ -8,6 +8,7 @@ const pty = require("node-pty");
 // ── State ────────────────────────────────────────────────────────────────────
 
 let mainWindow = null;
+let diffPopupWindow = null;
 const ptyProcesses = new Map(); // id -> ptyProcess
 
 // File cache: { repoPath: { timestamp, files } }
@@ -103,8 +104,8 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 900,
-    minWidth: 1024,
-    minHeight: 600,
+    minWidth: 480,
+    minHeight: 400,
     title: "Via",
     titleBarStyle: "hiddenInset",
     trafficLightPosition: { x: 16, y: 16 },
@@ -199,7 +200,7 @@ function buildAppMenu() {
           click: () => mainWindow?.webContents.send("shortcut", "open-terminal"),
         },
         {
-          label: "Search Commits",
+          label: "History (Search & Browse)",
           accelerator: "CmdOrCtrl+F",
           click: () => mainWindow?.webContents.send("shortcut", "open-search"),
         },
@@ -704,6 +705,49 @@ ipcMain.handle("delete-remote-branch", async (_e, repoPath, remote, branch) => {
   return { ok: true };
 });
 
+ipcMain.handle("list-history", async (_e, repoPath, opts = {}) => {
+  const { valid, path: resolved } = await isGitRepo(repoPath);
+  if (!valid) return { commits: [], hasMore: false };
+
+  const limit = Math.min(opts.limit || 50, 200);
+  const skip = Math.max(opts.skip || 0, 0);
+  // Pull one extra to detect whether more commits exist beyond this page.
+  const args = [
+    "log",
+    "--pretty=format:%H\x1f%h\x1f%an\x1f%cr\x1f%d\x1f%s",
+    `-n`, String(limit + 1),
+    `--skip=${skip}`,
+  ];
+  if (opts.allBranches) args.push("--all");
+  if (opts.after) args.push(`--after=${opts.after}`);
+  if (opts.before) args.push(`--before=${opts.before}`);
+  // File filters go after `--` so git treats them as path specifiers.
+  if (Array.isArray(opts.files) && opts.files.length) {
+    args.push("--", ...opts.files);
+  }
+
+  const result = await runGit(resolved, args);
+  if (result.returncode !== 0) {
+    return { commits: [], hasMore: false, error: (result.stderr || "").trim() };
+  }
+
+  const rows = result.stdout.split("\n").filter(Boolean);
+  const hasMore = rows.length > limit;
+  const commits = rows.slice(0, limit).map((line) => {
+    const parts = line.split("\x1f");
+    const refs = (parts[4] || "").trim().replace(/^\(/, "").replace(/\)$/, "").trim();
+    return {
+      hash: parts[0] || "",
+      shortHash: parts[1] || "",
+      author: parts[2] || "",
+      date: parts[3] || "",
+      refs: refs ? refs.split(/,\s*/) : [],
+      message: parts.slice(5).join("\x1f"),
+    };
+  });
+  return { commits, hasMore };
+});
+
 ipcMain.handle("git-blame", async (_e, repoPath, file) => {
   const { valid, path: resolved } = await isGitRepo(repoPath);
   if (!valid) return { lines: [], error: "Invalid repository" };
@@ -817,6 +861,60 @@ ipcMain.handle("get-changelog", async () => {
     return { ok: true, text, version: app.getVersion() };
   } catch (e) {
     return { ok: false, error: e.message, version: app.getVersion() };
+  }
+});
+
+// ── IPC: Diff popup window ───────────────────────────────────────────────────
+
+ipcMain.handle("open-diff-popup", (_e, initialData) => {
+  if (diffPopupWindow && !diffPopupWindow.isDestroyed()) {
+    diffPopupWindow.focus();
+    diffPopupWindow.webContents.send("diff-popup-update", initialData);
+    return { ok: true, alreadyOpen: true };
+  }
+
+  diffPopupWindow = new BrowserWindow({
+    width: 1100,
+    height: 750,
+    minWidth: 480,
+    minHeight: 400,
+    title: "Diff — Via",
+    backgroundColor: "#1a1a2e",
+    icon: path.join(__dirname, "build", "icon.icns"),
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  diffPopupWindow.loadFile("renderer/diff-popup.html");
+
+  diffPopupWindow.webContents.once("did-finish-load", () => {
+    if (diffPopupWindow && !diffPopupWindow.isDestroyed()) {
+      diffPopupWindow.webContents.send("diff-popup-update", initialData);
+    }
+  });
+
+  diffPopupWindow.on("closed", () => {
+    diffPopupWindow = null;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("diff-popup-closed");
+    }
+  });
+
+  return { ok: true };
+});
+
+ipcMain.on("diff-popup-update", (_e, data) => {
+  if (diffPopupWindow && !diffPopupWindow.isDestroyed()) {
+    diffPopupWindow.webContents.send("diff-popup-update", data);
+  }
+});
+
+ipcMain.on("diff-popup-close", () => {
+  if (diffPopupWindow && !diffPopupWindow.isDestroyed()) {
+    diffPopupWindow.close();
   }
 });
 

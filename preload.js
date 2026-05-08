@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld("via", {
   discardFile: (repoPath, file, statusCode) => ipcRenderer.invoke("discard-file", repoPath, file, statusCode),
   discardAll: (repoPath) => ipcRenderer.invoke("discard-all", repoPath),
   gitBlame: (repoPath, file) => ipcRenderer.invoke("git-blame", repoPath, file),
+  listHistory: (repoPath, opts) => ipcRenderer.invoke("list-history", repoPath, opts),
   listStashes: (repoPath) => ipcRenderer.invoke("list-stashes", repoPath),
   stashDiff: (repoPath, ref) => ipcRenderer.invoke("stash-diff", repoPath, ref),
   listReflog: (repoPath) => ipcRenderer.invoke("list-reflog", repoPath),
@@ -47,4 +48,11 @@ contextBridge.exposeInMainWorld("via", {
 
   // Auto-update
   onUpdateStatus: (cb) => ipcRenderer.on("update-status", (_e, status) => cb(status)),
+
+  // Diff pop-out window
+  openDiffPopup: (data) => ipcRenderer.invoke("open-diff-popup", data),
+  diffPopupUpdate: (data) => ipcRenderer.send("diff-popup-update", data),
+  diffPopupClose: () => ipcRenderer.send("diff-popup-close"),
+  onDiffPopupUpdate: (cb) => ipcRenderer.on("diff-popup-update", (_e, data) => cb(data)),
+  onDiffPopupClosed: (cb) => ipcRenderer.on("diff-popup-closed", () => cb()),
 });

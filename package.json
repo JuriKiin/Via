@@ -1,6 +1,6 @@
 {
   "name": "via",
-  "version": "1.8.0",
+  "version": "1.10.0",
   "description": "A lightweight git UI with an embedded terminal",
   "main": "main.js",
   "scripts": {

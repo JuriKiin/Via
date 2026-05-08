@@ -5,6 +5,41 @@ All notable changes to Via will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.0] - 2026-05-08
+
+### Changed
+- Window minimum size dropped from 1024×600 to 480×400 so Via fits comfortably in macOS Split View next to another app. Use **Cmd+M** to collapse the sidebar at narrow widths; the right diff panel auto-hides when there are no changes, giving the terminal as much room as possible.
+- The collapsed sidebar is now a proper **icon rail** (Discord/Slack style) instead of just an expand arrow. It includes:
+  - Each repository as a rounded square with the repo's first letter (worktrees get a dashed border).
+  - Every tool icon — Terminal, History, Snippets, Blame, Stashes & Logs, plus Git Reference, Changelog, Settings — clickable to switch between them without expanding.
+  - The currently active tool and active repo are highlighted with the accent color.
+  - Right-click on a repo letter still works (Open in Finder / GitHub).
+  - Every icon shows an instant, themed tooltip on hover with the full name (the repo's full name disambiguates two repos that start with the same letter).
+
+### Added
+- **Pop-out diff window**: a new ↗ button in the right diff panel header opens the current diff into a separate Electron window — bigger view, independent Unified/Split toggle, and stays in sync with the main window. While the popup is open the in-app diff panel auto-collapses to give the terminal more room; reopens automatically when you close the popup. Esc closes the popup. The popup picks up your custom theme from localStorage on launch.
+- **Startup splash**: a "Via" splash with an indeterminate progress bar now shows immediately on launch and fades out the moment the app is genuinely ready — whichever fires first of: `window.load` (all resources loaded), the first terminal output (shell has booted), or a 1.5s safety fallback. Splash also drops `pointer-events` instantly so it never blocks clicks during its fade-out.
+- **All releases ↗** button in the Changelog header — opens [github.com/JuriKiin/Via/releases](https://github.com/JuriKiin/Via/releases) in the browser. The smaller external-link icon next to it still opens the raw `CHANGELOG.md`.
+
+### Fixed
+- Tool overlay headers (Changelog, Git Reference, Stashes & Logs, Blame, History, Snippets, Settings) no longer get clipped by the macOS traffic-light buttons when the sidebar is collapsed — same `padding-left: 75px` rule that already applied to the terminal panel header now also applies here.
+- Drag bar offset for the collapsed sidebar updated from 36px to 48px to match the new icon-rail width.
+- Added (new) files in the diff panel can now be collapsed by clicking their header, same as modified files. The previous CSS only hid `.d2h-file-diff` / `.d2h-diff-table` which didn't cover every wrapper variant diff2html produces; now collapses anything inside the file wrapper that isn't its header.
+- **Search Commits has been merged into History.** They were doing the same thing — browsing commits — so they're now one tool. The standalone Search Commits sidebar entry and overlay are removed.
+- Inside **History**, file/date filters live in a **collapsible "Filters" section** at the top. Collapsed by default; a small badge shows the active filter count, and a "Clear" link wipes them.
+- Filter changes auto-apply (no Apply button): adding/removing file chips or clicking a quick-range button fires a refresh immediately; date input changes are debounced 350ms so typing doesn't thrash.
+- The `Cmd+F` shortcut now opens History and auto-expands the Filters section, focusing the file input — same muscle memory as before, but you also get the full commit list as a starting point.
+- `list-history` IPC handler now accepts `files`, `after`, `before` options so a single backend serves both browsing and filtered search.
+
+## [1.9.0] - 2026-05-08
+
+### Added
+- New **History** tool in the sidebar (between Search Commits and Snippets) — a flat, paginated commit log of the current branch (or all branches via the **All branches** toggle) with author and relative date.
+- Each row shows ref decorations as small badges: `HEAD → branch` (accent), `tag: v1.0` (green), and any other branch tip pointing at the same commit.
+- Click any commit row to view its diff in the shared commit modal (same one Blame uses); ⌘+click the short hash to send the full SHA to the terminal.
+- PR/issue references in commit messages are linkified in History too (clicking opens the GitHub issue/PR).
+- "Load more" pagination loads 50 commits at a time; `git log --all` mode for browsing across branches.
+
 ## [1.8.0] - 2026-05-08
 
 ### Added
