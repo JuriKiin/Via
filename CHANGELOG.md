@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Background `git fetch --prune` runs every 2 minutes for the active repository so the indicator stays fresh without leaving the app.
 - The refresh button in the diff panel now also triggers a `git fetch` (bypassing the auto-fetch throttle) and spins while the fetch is in flight — explicit "give me everything fresh" action.
 - When a branch's configured upstream has been deleted on the remote (e.g. after a PR merge with branch cleanup), the indicator shows a `⚠ upstream gone` badge instead of silently disappearing. Hover it for the suggested `git` recovery commands.
+- Local-only branches (no upstream configured) now show a muted `● local` indicator so the branch state is never visually ambiguous. Hover for the `git push -u` recovery command.
 
 ### Changed
 - Internal: `runGit` now accepts optional `env` and `timeout` overrides so fetch can disable interactive auth prompts (`GIT_TERMINAL_PROMPT=0`) and fail fast instead of hanging on remotes that need credentials.

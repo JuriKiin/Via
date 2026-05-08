@@ -1884,6 +1884,15 @@ input[type="date"]:focus {
     cursor: help;
 }
 
+.branch-tracking .branch-local-only {
+    color: var(--text-secondary);
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.3px;
+    opacity: 0.75;
+    cursor: help;
+}
+
 /* ── Commit ref links (in commit search) ─────────────────────────────────── */
 .commit-ref-link {
     color: var(--accent);

@@ -751,6 +751,14 @@ function renderBranchTracking(data) {
         return;
     }
 
+    // Branch exists but has no upstream configured — local-only branch.
+    if (data && data.branch && data.branch !== "HEAD" && !data.tracking) {
+        el.innerHTML = '<span class="branch-local-only">● local</span>';
+        el.title = "This branch has no upstream.\nPush with `git push -u origin <branch>` to start tracking a remote.";
+        el.style.display = "";
+        return;
+    }
+
     if (!data || !data.tracking || (data.ahead === 0 && data.behind === 0)) {
         el.style.display = "none";
         el.innerHTML = "";
