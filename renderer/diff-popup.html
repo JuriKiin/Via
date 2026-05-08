@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' file:;">
+    <title>Diff — Via</title>
+    <link rel="stylesheet" href="css/diff2html.css">
+    <link rel="stylesheet" href="css/style.css">
+    <style>
+        body {
+            background: var(--bg);
+            color: var(--text);
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        .popup-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 10px 16px;
+            background: var(--surface);
+            border-bottom: 1px solid var(--border);
+            flex-shrink: 0;
+        }
+
+        .popup-title {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .popup-branch {
+            font-family: var(--mono);
+            font-size: 11px;
+            color: var(--text-secondary);
+            background: var(--bg);
+            padding: 2px 6px;
+            border-radius: 3px;
+        }
+
+        .popup-actions {
+            margin-left: auto;
+            display: flex;
+            gap: 6px;
+            align-items: center;
+        }
+
+        .popup-status {
+            padding: 6px 16px;
+            font-family: var(--mono);
+            font-size: 12px;
+            color: var(--text-secondary);
+            border-bottom: 1px solid var(--border);
+            max-height: 140px;
+            overflow-y: auto;
+            white-space: pre;
+            line-height: 1.6;
+            flex-shrink: 0;
+        }
+
+        .popup-status:empty {
+            display: none;
+        }
+
+        .popup-content {
+            flex: 1;
+            overflow: auto;
+            padding: 12px 16px;
+        }
+
+        .popup-empty {
+            text-align: center;
+            color: var(--text-secondary);
+            padding: 64px 16px;
+            font-size: 13px;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="popup-header">
+        <span class="popup-title" id="popup-title">Diff</span>
+        <span class="popup-branch" id="popup-branch" style="display:none;"></span>
+        <div class="popup-actions">
+            <button class="toggle-btn small active" id="popup-mode-unified" onclick="setPopupMode('line-by-line')">Unified</button>
+            <button class="toggle-btn small" id="popup-mode-split" onclick="setPopupMode('side-by-side')">Split</button>
+        </div>
+    </div>
+    <div class="popup-status" id="popup-status"></div>
+    <div class="popup-content" id="popup-content">
+        <div class="popup-empty">Waiting for diff…</div>
+    </div>
+
+    <script src="js/diff2html-ui.js"></script>
+    <script src="js/diff-popup.js"></script>
+</body>
+
+</html>

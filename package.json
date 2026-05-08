@@ -64,7 +64,8 @@
       "preload.js",
       "renderer/**/*",
       "build/icon.icns",
-      "node_modules/**/*"
+      "node_modules/**/*",
+      "CHANGELOG.md"
     ]
   }
 }

@@ -8,6 +8,7 @@ const pty = require("node-pty");
 // ── State ────────────────────────────────────────────────────────────────────
 
 let mainWindow = null;
+let diffPopupWindow = null;
 const ptyProcesses = new Map(); // id -> ptyProcess
 
 // File cache: { repoPath: { timestamp, files } }
@@ -103,8 +104,8 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 900,
-    minWidth: 1024,
-    minHeight: 600,
+    minWidth: 480,
+    minHeight: 400,
     title: "Via",
     titleBarStyle: "hiddenInset",
     trafficLightPosition: { x: 16, y: 16 },
@@ -199,7 +200,7 @@ function buildAppMenu() {
           click: () => mainWindow?.webContents.send("shortcut", "open-terminal"),
         },
         {
-          label: "Search Commits",
+          label: "History (Search & Browse)",
           accelerator: "CmdOrCtrl+F",
           click: () => mainWindow?.webContents.send("shortcut", "open-search"),
         },
@@ -269,10 +270,15 @@ app.on("activate", () => {
 
 // ── Git helpers ──────────────────────────────────────────────────────────────
 
-function runGit(repoPath, args) {
-  return new Promise((resolve, reject) => {
-    const env = { ...process.env, PATH: `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH || "/usr/bin:/bin"}` };
-    execFile("git", ["-C", repoPath, ...args], { timeout: 30000, maxBuffer: 5 * 1024 * 1024, env }, (err, stdout, stderr) => {
+function runGit(repoPath, args, opts = {}) {
+  return new Promise((resolve) => {
+    const env = {
+      ...process.env,
+      PATH: `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH || "/usr/bin:/bin"}`,
+      ...(opts.env || {}),
+    };
+    const timeout = opts.timeout || 30000;
+    execFile("git", ["-C", repoPath, ...args], { timeout, maxBuffer: 5 * 1024 * 1024, env }, (err, stdout, stderr) => {
       if (err) {
         resolve({ returncode: err.code || 1, stdout: stdout || "", stderr: stderr || err.message });
       } else {
@@ -489,6 +495,77 @@ ipcMain.handle("list-branches", async (_e, repoPath) => {
   return { branches, current };
 });
 
+async function getDefaultRemoteRef(repoPath) {
+  // Prefer origin/HEAD if it's set
+  const headRef = await runGit(repoPath, ["symbolic-ref", "refs/remotes/origin/HEAD"]);
+  if (headRef.returncode === 0 && headRef.stdout.trim()) {
+    return headRef.stdout.trim().replace(/^refs\/remotes\//, "");
+  }
+  // Fallbacks
+  for (const candidate of ["origin/main", "origin/master"]) {
+    const exists = await runGit(repoPath, ["rev-parse", "--verify", candidate]);
+    if (exists.returncode === 0) return candidate;
+  }
+  return null;
+}
+
+ipcMain.handle("branch-tracking", async (_e, repoPath) => {
+  const { valid, path: resolved } = await isGitRepo(repoPath);
+  if (!valid) return { tracking: false };
+
+  const branchResult = await runGit(resolved, ["rev-parse", "--abbrev-ref", "HEAD"]);
+  if (branchResult.returncode !== 0) return { tracking: false };
+  const branch = branchResult.stdout.trim();
+  if (!branch || branch === "HEAD") return { tracking: false, branch };
+
+  // Did the user configure an upstream for this branch (even if it's now gone on the remote)?
+  const remoteCfg = await runGit(resolved, ["config", `branch.${branch}.remote`]);
+  const mergeCfg = await runGit(resolved, ["config", `branch.${branch}.merge`]);
+  const hasUpstreamConfig =
+    remoteCfg.returncode === 0 && remoteCfg.stdout.trim() &&
+    mergeCfg.returncode === 0 && mergeCfg.stdout.trim();
+
+  const upstreamResult = await runGit(resolved, ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]);
+  if (upstreamResult.returncode !== 0) {
+    // No resolvable upstream — compute ahead count vs the default remote branch as a fallback.
+    const fallback = await getDefaultRemoteRef(resolved);
+    let ahead = 0;
+    if (fallback) {
+      const cnt = await runGit(resolved, ["rev-list", "--count", `${fallback}..HEAD`]);
+      if (cnt.returncode === 0) ahead = parseInt(cnt.stdout.trim(), 10) || 0;
+    }
+    return {
+      tracking: false,
+      branch,
+      upstreamGone: !!hasUpstreamConfig,
+      ahead,
+      fallback,
+    };
+  }
+  const upstream = upstreamResult.stdout.trim();
+
+  const counts = await runGit(resolved, ["rev-list", "--left-right", "--count", "HEAD...@{upstream}"]);
+  if (counts.returncode !== 0) return { tracking: false, branch, upstream };
+
+  const parts = counts.stdout.trim().split(/\s+/);
+  const ahead = parseInt(parts[0], 10) || 0;
+  const behind = parseInt(parts[1], 10) || 0;
+  return { tracking: true, branch, upstream, ahead, behind };
+});
+
+ipcMain.handle("fetch-remote", async (_e, repoPath) => {
+  const { valid, path: resolved } = await isGitRepo(repoPath);
+  if (!valid) return { ok: false, error: "Invalid repository" };
+
+  // Disable interactive auth prompts so a missing credential fails fast instead of hanging.
+  const result = await runGit(resolved, ["fetch", "--prune"], {
+    env: { GIT_TERMINAL_PROMPT: "0" },
+    timeout: 20000,
+  });
+  if (result.returncode !== 0) return { ok: false, error: (result.stderr || "").trim() };
+  return { ok: true };
+});
+
 ipcMain.handle("list-worktrees", async (_e, repoPath) => {
   const { valid, path: resolved } = await isGitRepo(repoPath);
   if (!valid) return { worktrees: [] };
@@ -581,6 +658,264 @@ ipcMain.handle("discard-all", async (_e, repoPath) => {
 
   if (errors.length) return { ok: false, error: errors.join("\n") };
   return { ok: true };
+});
+
+ipcMain.handle("branch-on-remote", async (_e, repoPath, branch) => {
+  const { valid, path: resolved } = await isGitRepo(repoPath);
+  if (!valid) return { exists: false, remote: null };
+
+  // Find the remote that hosts this branch (typically "origin")
+  const remoteResult = await runGit(resolved, ["config", `branch.${branch}.remote`]);
+  const configuredRemote = remoteResult.returncode === 0 ? remoteResult.stdout.trim() : "";
+
+  // Pick remote: configured tracking remote, else "origin", else first remote
+  let remote = configuredRemote;
+  if (!remote) {
+    const remotesResult = await runGit(resolved, ["remote"]);
+    if (remotesResult.returncode !== 0) return { exists: false, remote: null };
+    const remotes = remotesResult.stdout.trim().split("\n").filter(Boolean);
+    if (!remotes.length) return { exists: false, remote: null };
+    remote = remotes.includes("origin") ? "origin" : remotes[0];
+  }
+
+  const lsRemote = await runGit(resolved, ["ls-remote", "--heads", remote, branch]);
+  const exists = lsRemote.returncode === 0 && lsRemote.stdout.trim().length > 0;
+  return { exists, remote: exists ? remote : null };
+});
+
+ipcMain.handle("delete-branch", async (_e, repoPath, branch, force) => {
+  const { valid, path: resolved } = await isGitRepo(repoPath);
+  if (!valid) return { ok: false, error: "Invalid repository" };
+
+  const result = await runGit(resolved, ["branch", force ? "-D" : "-d", branch]);
+  if (result.returncode !== 0) {
+    const stderr = result.stderr || "";
+    const notMerged = /not fully merged/i.test(stderr);
+    return { ok: false, error: stderr.trim(), notMerged };
+  }
+  return { ok: true };
+});
+
+ipcMain.handle("delete-remote-branch", async (_e, repoPath, remote, branch) => {
+  const { valid, path: resolved } = await isGitRepo(repoPath);
+  if (!valid) return { ok: false, error: "Invalid repository" };
+
+  const result = await runGit(resolved, ["push", remote, "--delete", branch]);
+  if (result.returncode !== 0) return { ok: false, error: (result.stderr || "").trim() };
+  return { ok: true };
+});
+
+ipcMain.handle("list-history", async (_e, repoPath, opts = {}) => {
+  const { valid, path: resolved } = await isGitRepo(repoPath);
+  if (!valid) return { commits: [], hasMore: false };
+
+  const limit = Math.min(opts.limit || 50, 200);
+  const skip = Math.max(opts.skip || 0, 0);
+  // Pull one extra to detect whether more commits exist beyond this page.
+  const args = [
+    "log",
+    "--pretty=format:%H\x1f%h\x1f%an\x1f%cr\x1f%d\x1f%s",
+    `-n`, String(limit + 1),
+    `--skip=${skip}`,
+  ];
+  if (opts.allBranches) args.push("--all");
+  if (opts.after) args.push(`--after=${opts.after}`);
+  if (opts.before) args.push(`--before=${opts.before}`);
+  // File filters go after `--` so git treats them as path specifiers.
+  if (Array.isArray(opts.files) && opts.files.length) {
+    args.push("--", ...opts.files);
+  }
+
+  const result = await runGit(resolved, args);
+  if (result.returncode !== 0) {
+    return { commits: [], hasMore: false, error: (result.stderr || "").trim() };
+  }
+
+  const rows = result.stdout.split("\n").filter(Boolean);
+  const hasMore = rows.length > limit;
+  const commits = rows.slice(0, limit).map((line) => {
+    const parts = line.split("\x1f");
+    const refs = (parts[4] || "").trim().replace(/^\(/, "").replace(/\)$/, "").trim();
+    return {
+      hash: parts[0] || "",
+      shortHash: parts[1] || "",
+      author: parts[2] || "",
+      date: parts[3] || "",
+      refs: refs ? refs.split(/,\s*/) : [],
+      message: parts.slice(5).join("\x1f"),
+    };
+  });
+  return { commits, hasMore };
+});
+
+ipcMain.handle("git-blame", async (_e, repoPath, file) => {
+  const { valid, path: resolved } = await isGitRepo(repoPath);
+  if (!valid) return { lines: [], error: "Invalid repository" };
+  if (!file) return { lines: [], error: "No file specified" };
+
+  // --line-porcelain emits author / date / summary metadata for every line.
+  // --follow lets blame trace through renames.
+  const result = await runGit(resolved, ["blame", "--line-porcelain", "--follow", "--", file], { timeout: 60000 });
+  if (result.returncode !== 0) {
+    const stderr = (result.stderr || "").trim();
+    if (/is a binary file|binary patch/i.test(stderr)) {
+      return { lines: [], error: "Cannot blame a binary file." };
+    }
+    return { lines: [], error: stderr || "Failed to run git blame" };
+  }
+
+  // Parse porcelain output into per-line entries.
+  const raw = result.stdout.split("\n");
+  const lines = [];
+  const commitCache = {}; // hash → { author, time, summary }
+  let i = 0;
+  while (i < raw.length) {
+    const headerMatch = raw[i].match(/^([0-9a-f]+) \d+ (\d+)(?: \d+)?$/);
+    if (!headerMatch) { i++; continue; }
+    const hash = headerMatch[1];
+    const finalLine = parseInt(headerMatch[2], 10);
+    i++;
+
+    const cached = commitCache[hash] || {};
+    let author = cached.author || "";
+    let time = cached.time || 0;
+    let summary = cached.summary || "";
+
+    while (i < raw.length && !raw[i].startsWith("\t")) {
+      const line = raw[i];
+      if (line.startsWith("author ")) author = line.slice(7);
+      else if (line.startsWith("author-time ")) time = parseInt(line.slice(12), 10) || 0;
+      else if (line.startsWith("summary ")) summary = line.slice(8);
+      i++;
+    }
+    commitCache[hash] = { author, time, summary };
+
+    if (i < raw.length && raw[i].startsWith("\t")) {
+      lines.push({ hash, lineNum: finalLine, code: raw[i].slice(1), author, time, summary });
+      i++;
+    }
+  }
+
+  return { lines, file };
+});
+
+ipcMain.handle("list-stashes", async (_e, repoPath) => {
+  const { valid, path: resolved } = await isGitRepo(repoPath);
+  if (!valid) return { stashes: [] };
+
+  const result = await runGit(resolved, ["stash", "list", "--pretty=format:%gd|%h|%cr|%gs"]);
+  if (result.returncode !== 0) return { stashes: [] };
+
+  const stashes = result.stdout.trim().split("\n").filter(Boolean).map((line) => {
+    const parts = line.split("|");
+    return {
+      ref: parts[0] || "",
+      hash: parts[1] || "",
+      date: parts[2] || "",
+      message: parts.slice(3).join("|"),
+    };
+  });
+  return { stashes };
+});
+
+ipcMain.handle("stash-diff", async (_e, repoPath, ref) => {
+  const { valid, path: resolved } = await isGitRepo(repoPath);
+  if (!valid) return { diff: "", error: "Invalid repository" };
+  if (!ref) return { diff: "", error: "No stash ref" };
+
+  const result = await runGit(resolved, ["stash", "show", "-p", ref]);
+  if (result.returncode !== 0) return { diff: "", error: (result.stderr || "").trim() };
+
+  let diff = result.stdout;
+  const maxSize = 500 * 1024;
+  if (diff.length > maxSize) {
+    diff = diff.slice(0, maxSize) + "\n\n... diff truncated (exceeded 500KB) ...";
+  }
+  return { diff };
+});
+
+ipcMain.handle("list-reflog", async (_e, repoPath) => {
+  const { valid, path: resolved } = await isGitRepo(repoPath);
+  if (!valid) return { entries: [] };
+
+  const result = await runGit(resolved, ["reflog", "--pretty=format:%h|%gd|%gs|%cr", "-n", "200"]);
+  if (result.returncode !== 0) return { entries: [] };
+
+  const entries = result.stdout.trim().split("\n").filter(Boolean).map((line) => {
+    const parts = line.split("|");
+    return {
+      hash: parts[0] || "",
+      ref: parts[1] || "",
+      action: parts[2] || "",
+      date: parts[3] || "",
+    };
+  });
+  return { entries };
+});
+
+ipcMain.handle("get-changelog", async () => {
+  const fs = require("fs");
+  const filePath = path.join(__dirname, "CHANGELOG.md");
+  try {
+    const text = fs.readFileSync(filePath, "utf8");
+    return { ok: true, text, version: app.getVersion() };
+  } catch (e) {
+    return { ok: false, error: e.message, version: app.getVersion() };
+  }
+});
+
+// ── IPC: Diff popup window ───────────────────────────────────────────────────
+
+ipcMain.handle("open-diff-popup", (_e, initialData) => {
+  if (diffPopupWindow && !diffPopupWindow.isDestroyed()) {
+    diffPopupWindow.focus();
+    diffPopupWindow.webContents.send("diff-popup-update", initialData);
+    return { ok: true, alreadyOpen: true };
+  }
+
+  diffPopupWindow = new BrowserWindow({
+    width: 1100,
+    height: 750,
+    minWidth: 480,
+    minHeight: 400,
+    title: "Diff — Via",
+    backgroundColor: "#1a1a2e",
+    icon: path.join(__dirname, "build", "icon.icns"),
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  diffPopupWindow.loadFile("renderer/diff-popup.html");
+
+  diffPopupWindow.webContents.once("did-finish-load", () => {
+    if (diffPopupWindow && !diffPopupWindow.isDestroyed()) {
+      diffPopupWindow.webContents.send("diff-popup-update", initialData);
+    }
+  });
+
+  diffPopupWindow.on("closed", () => {
+    diffPopupWindow = null;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("diff-popup-closed");
+    }
+  });
+
+  return { ok: true };
+});
+
+ipcMain.on("diff-popup-update", (_e, data) => {
+  if (diffPopupWindow && !diffPopupWindow.isDestroyed()) {
+    diffPopupWindow.webContents.send("diff-popup-update", data);
+  }
+});
+
+ipcMain.on("diff-popup-close", () => {
+  if (diffPopupWindow && !diffPopupWindow.isDestroyed()) {
+    diffPopupWindow.close();
+  }
 });
 
 ipcMain.on("open-in-finder", (_e, dirPath) => {

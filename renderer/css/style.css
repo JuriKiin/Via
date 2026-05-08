@@ -271,39 +271,159 @@ body {
     transition: none;
 }
 
-/* ── Sidebar collapse ────────────────────────────────────────────────────── */
+/* ── Sidebar collapse (icon rail) ────────────────────────────────────────── */
 .sidebar-collapsed-bar {
     display: none;
-    width: 36px;
-    min-width: 36px;
+    width: 48px;
+    min-width: 48px;
     background: var(--surface);
     border-right: 1px solid var(--border);
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    cursor: pointer;
+    padding: 36px 0 8px;
+    gap: 4px;
     -webkit-app-region: no-drag;
 }
 
-.sidebar-collapsed-bar:hover {
-    background: var(--hover-bg);
+.collapsed-section {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    padding: 0 4px;
 }
 
-.sidebar-expand-arrow {
-    color: var(--text-secondary);
-    font-size: 18px;
-    width: 24px;
-    height: 24px;
+.collapsed-divider {
+    width: 28px;
+    height: 1px;
+    background: var(--border);
+    margin: 6px 0;
+    flex-shrink: 0;
+}
+
+.collapsed-spacer {
+    flex: 1;
+    min-height: 8px;
+}
+
+.collapsed-item {
+    width: 36px;
+    height: 36px;
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 1px solid var(--border);
-    border-radius: 4px;
+    background: transparent;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    color: var(--text-secondary);
+    transition: background 0.1s, color 0.1s;
+    flex-shrink: 0;
+    padding: 0;
 }
 
-.sidebar-collapsed-bar:hover .sidebar-expand-arrow {
+.collapsed-item:hover {
+    background: var(--hover-bg);
     color: var(--text);
+}
+
+.collapsed-item.active {
+    background: var(--accent);
+    color: var(--bg);
+}
+
+.collapsed-tool-icon-text {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.collapsed-expand {
+    color: var(--text-secondary);
+}
+
+.collapsed-add-repo {
+    color: var(--text-secondary);
+    border: 1px dashed var(--border);
+}
+
+.collapsed-add-repo:hover {
     border-color: var(--accent);
+    color: var(--accent);
+}
+
+.collapsed-repo-item {
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    padding: 0;
+    text-transform: uppercase;
+    transition: background 0.1s, border-color 0.1s, color 0.1s;
+}
+
+.collapsed-repo-item:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.collapsed-repo-item.active {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--bg);
+}
+
+.collapsed-repo-item.worktree {
+    border-style: dashed;
+}
+
+/* Custom instant tooltip for any rail item with [data-tooltip] */
+.sidebar-collapsed-bar [data-tooltip] {
+    position: relative;
+}
+
+.sidebar-collapsed-bar [data-tooltip]:hover::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    left: calc(100% + 10px);
+    top: 50%;
+    transform: translateY(-50%);
+    background: var(--surface-alt);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 4px 8px;
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+    z-index: 100000;
+    pointer-events: none;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.sidebar-collapsed-bar [data-tooltip]:hover::before {
+    content: "";
+    position: absolute;
+    left: calc(100% + 4px);
+    top: 50%;
+    transform: translateY(-50%) rotate(45deg);
+    width: 8px;
+    height: 8px;
+    background: var(--surface-alt);
+    border-left: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    z-index: 100001;
+    pointer-events: none;
 }
 
 .sidebar.collapsed {
@@ -468,9 +588,11 @@ body {
     min-height: 40px;
 }
 
-/* When sidebar is collapsed, the main content starts at 36px — push the
-   panel header past the macOS traffic light buttons (~75px from window edge) */
-.app-layout.sidebar-collapsed .panel-header {
+/* When sidebar is collapsed, the left-side panel headers (terminal + tool
+   overlays) start at 48px — push them past the macOS traffic-light buttons
+   (~75px from window edge). The right-side Changes panel is unaffected. */
+.app-layout.sidebar-collapsed .terminal-panel > .panel-header,
+.app-layout.sidebar-collapsed .tool-overlay-header {
     padding-left: 75px;
 }
 
@@ -640,6 +762,18 @@ body {
     flex-direction: column;
     overflow: hidden;
     flex-shrink: 0;
+}
+
+.app-layout.diff-panel-collapsed .diff-panel,
+.app-layout.diff-panel-collapsed .resize-handle,
+.app-layout.diff-panel-popped-out .diff-panel,
+.app-layout.diff-panel-popped-out .resize-handle {
+    display: none;
+}
+
+/* Pop-out button shows a different state when the popup is currently open. */
+.diff-panel #diff-popout-btn.active {
+    color: var(--accent);
 }
 
 .diff-status {
@@ -1168,12 +1302,9 @@ input[type="date"]:focus {
     content: "▸";
 }
 
-.d2h-file-wrapper.collapsed .d2h-file-diff,
-.d2h-file-wrapper.collapsed .d2h-file-side-diff {
-    display: none;
-}
-
-.d2h-file-wrapper.collapsed .d2h-diff-table {
+/* Hide every body wrapper inside a collapsed file, regardless of which class
+   diff2html happens to use for added / modified / split / unified variants. */
+.d2h-file-wrapper.collapsed > *:not(.d2h-file-header) {
     display: none;
 }
 
@@ -1498,21 +1629,22 @@ input[type="date"]:focus {
 
 /* Preset themes */
 .preset-list {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
 }
 
 .preset-item {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 8px 10px;
+    gap: 8px;
+    padding: 6px 8px;
     border: 1px solid var(--border);
     border-radius: 6px;
     cursor: pointer;
     transition: all 0.15s;
     background: var(--bg);
+    min-width: 0;
 }
 
 .preset-item:hover {
@@ -1526,21 +1658,34 @@ input[type="date"]:focus {
 
 .preset-colors {
     display: flex;
-    gap: 3px;
+    gap: 2px;
     flex-shrink: 0;
+    margin-left: auto;
 }
 
 .preset-color-dot {
-    width: 16px;
-    height: 16px;
+    width: 10px;
+    height: 10px;
     border-radius: 50%;
     border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .preset-name {
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 500;
     color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+    min-width: 0;
+}
+
+/* Narrow window? Drop to 2 columns. */
+@media (max-width: 720px) {
+    .preset-list {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }
 
 /* Scrollbar */
@@ -1837,4 +1982,653 @@ input[type="date"]:focus {
     background: var(--slot-color);
     border-color: var(--slot-color);
     opacity: 0.6;
+}
+
+/* ── History filters ─────────────────────────────────────────────────────── */
+.history-filters {
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    background: var(--surface-alt);
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.history-filters-bar {
+    display: flex;
+    align-items: stretch;
+    padding: 0;
+    min-height: 36px;
+}
+
+.history-filters-toggle {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1;
+    color: var(--text);
+    padding: 10px 14px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    user-select: none;
+}
+
+.history-filters-toggle:hover {
+    background: var(--hover-bg);
+}
+
+.history-filters-chevron {
+    color: var(--accent);
+    font-size: 11px;
+    width: 12px;
+    transition: transform 0.1s;
+    display: inline-block;
+}
+
+.history-filters-count {
+    background: var(--accent);
+    color: var(--bg);
+    font-size: 10px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 9px;
+    min-width: 18px;
+    text-align: center;
+}
+
+.history-filters-clear {
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    font-size: 11px;
+    text-decoration: underline;
+    cursor: pointer;
+    padding: 8px 12px;
+    margin-left: auto;
+}
+
+.history-filters-clear:hover {
+    color: var(--accent);
+}
+
+.history-filters-body {
+    padding: 12px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.history-filter-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.history-filter-row > label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--text-secondary);
+}
+
+.history-results-summary {
+    color: var(--text-secondary);
+    font-size: 11px;
+    padding: 4px 0;
+}
+
+/* ── History ──────────────────────────────────────────────────────────────── */
+.history-content {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.history-current-branch {
+    margin-left: 6px;
+    font-size: 11px;
+    font-family: var(--mono);
+    color: var(--text-secondary);
+    font-weight: 400;
+}
+
+.history-hint {
+    color: var(--text-secondary);
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.history-list {
+    display: flex;
+    flex-direction: column;
+}
+
+.history-row {
+    display: grid;
+    grid-template-columns: 80px 1fr auto auto auto;
+    gap: 12px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    align-items: center;
+    transition: background 0.05s;
+}
+
+.history-row:hover {
+    background: var(--hover-bg);
+}
+
+.history-row .commit-hash {
+    background: var(--bg);
+    padding: 2px 6px;
+    border-radius: 3px;
+    color: var(--accent);
+    font-size: 11px;
+}
+
+.history-message {
+    color: var(--text);
+    font-size: 13px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+}
+
+.history-refs {
+    display: inline-flex;
+    gap: 4px;
+    flex-wrap: wrap;
+}
+
+.history-ref {
+    font-family: var(--mono);
+    font-size: 10px;
+    background: var(--surface);
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 1px 5px;
+    white-space: nowrap;
+}
+
+.history-ref.current {
+    color: var(--accent);
+    border-color: var(--accent);
+}
+
+.history-ref.tag {
+    color: var(--success);
+    border-color: var(--success);
+}
+
+.history-author {
+    color: var(--text-secondary);
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.history-date {
+    color: var(--text-secondary);
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+#history-load-more-wrap {
+    display: flex;
+    justify-content: center;
+    padding: 12px;
+}
+
+/* ── Blame ──────────────────────────────────────────────────────────────── */
+.blame-content {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.blame-current-file {
+    color: var(--text-secondary);
+    font-size: 11px;
+    margin-right: 12px;
+    max-width: 50ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.blame-picker {
+    position: relative;
+}
+
+.blame-hint {
+    color: var(--text-secondary);
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.blame-list {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: auto;
+    max-height: 70vh;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.blame-row {
+    display: grid;
+    grid-template-columns: 90px 110px 70px 50px 1fr;
+    gap: 12px;
+    padding: 2px 12px;
+    cursor: pointer;
+    border-left: 2px solid var(--border);
+    transition: background 0.05s;
+    align-items: baseline;
+}
+
+.blame-row:hover {
+    background: var(--hover-bg);
+}
+
+.blame-row.continuation {
+    border-left-color: var(--accent);
+    border-left-width: 2px;
+}
+
+.blame-row:not(.continuation) {
+    border-top: 1px solid var(--border);
+    padding-top: 4px;
+    margin-top: 1px;
+}
+
+.blame-row.uncommitted {
+    cursor: default;
+    opacity: 0.7;
+}
+
+.blame-hash {
+    color: var(--accent);
+    font-size: 11px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.blame-uncommitted {
+    color: var(--warning);
+    font-style: italic;
+}
+
+.blame-author {
+    color: var(--text-secondary);
+    font-size: 11px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.blame-date {
+    color: var(--text-secondary);
+    font-size: 10px;
+    white-space: nowrap;
+}
+
+.blame-line-num {
+    color: var(--text-secondary);
+    font-size: 11px;
+    text-align: right;
+    user-select: none;
+}
+
+.blame-code {
+    color: var(--text);
+    background: transparent;
+    white-space: pre;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 12px;
+}
+
+/* Blame commit modal */
+.blame-commit-modal-content {
+    width: min(95vw, 1100px);
+    max-height: 90vh;
+    padding: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.blame-commit-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+}
+
+#blame-commit-title {
+    color: var(--accent);
+    font-size: 12px;
+    padding: 2px 6px;
+    background: var(--bg);
+    border-radius: 3px;
+}
+
+.blame-commit-summary {
+    color: var(--text-secondary);
+    font-size: 12px;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#blame-commit-content {
+    flex: 1;
+    overflow: auto;
+    padding: 12px;
+}
+
+/* ── Stashes & Reflog ─────────────────────────────────────────────────────── */
+.stashes-content {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.stashes-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.stash-row,
+.reflog-row {
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.stash-row-main,
+.reflog-row-main {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: 12px;
+}
+
+.stash-ref,
+.stash-hash,
+.reflog-ref,
+.reflog-hash {
+    color: var(--accent);
+    font-weight: 500;
+    padding: 1px 5px;
+    border-radius: 3px;
+    background: var(--bg);
+    font-size: 11px;
+}
+
+.stash-message,
+.reflog-action {
+    color: var(--text);
+    flex: 1;
+    min-width: 0;
+}
+
+.stash-date,
+.reflog-date {
+    color: var(--text-secondary);
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.stash-row-actions,
+.reflog-row-actions {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.stash-diff-viewer {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface-alt);
+    max-height: 70vh;
+    overflow: hidden;
+}
+
+.stash-diff-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+}
+
+#stash-diff-content {
+    flex: 1;
+    overflow: auto;
+    padding: 8px;
+}
+
+/* ── Send-to-terminal (⌘+click affordance) ──────────────────────────────── */
+body.cmd-pressed .send-to-terminal {
+    cursor: copy;
+}
+
+body.cmd-pressed .send-to-terminal:hover {
+    outline: 1px solid var(--accent);
+    outline-offset: 2px;
+    background: var(--accent);
+    color: var(--bg);
+    border-radius: 3px;
+}
+
+body.cmd-pressed .send-to-terminal:hover code,
+body.cmd-pressed .send-to-terminal code:hover {
+    background: var(--accent);
+    color: var(--bg);
+}
+
+/* ── Refresh button spin ─────────────────────────────────────────────────── */
+.icon-btn.refreshing {
+    animation: refresh-spin 0.8s linear infinite;
+    pointer-events: none;
+}
+
+@keyframes refresh-spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+
+/* ── Branch tracking (ahead/behind) ──────────────────────────────────────── */
+.branch-tracking {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: 8px;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    vertical-align: middle;
+}
+
+.branch-tracking .branch-ahead {
+    color: var(--success);
+}
+
+.branch-tracking .branch-behind {
+    color: var(--warning);
+}
+
+.branch-tracking .branch-upstream-gone {
+    color: var(--warning);
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.2px;
+    cursor: help;
+}
+
+.branch-tracking .branch-local-only {
+    color: var(--text-secondary);
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.3px;
+    opacity: 0.75;
+    cursor: help;
+}
+
+/* ── Commit ref links (in commit search) ─────────────────────────────────── */
+.commit-ref-link {
+    color: var(--accent);
+    text-decoration: none;
+    font-weight: 500;
+    padding: 0 1px;
+    border-radius: 3px;
+    transition: background 0.1s;
+}
+
+.commit-ref-link:hover {
+    background: var(--hover-bg);
+    text-decoration: underline;
+}
+
+/* ── Changelog ────────────────────────────────────────────────────────────── */
+.changelog-current-version {
+    margin-left: 8px;
+    font-size: 11px;
+    font-family: var(--mono);
+    color: var(--text-secondary);
+    font-weight: 400;
+}
+
+.changelog-intro {
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-bottom: 16px;
+    line-height: 1.6;
+}
+
+.changelog-intro a,
+.changelog-list a {
+    color: var(--accent);
+    text-decoration: none;
+}
+
+.changelog-intro a:hover,
+.changelog-list a:hover {
+    text-decoration: underline;
+}
+
+.changelog-version {
+    margin-bottom: 16px;
+}
+
+.changelog-version-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+}
+
+.changelog-version-badge {
+    background: var(--surface-alt);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+}
+
+.changelog-version-badge.current {
+    background: var(--accent);
+    color: var(--bg);
+    border-color: var(--accent);
+}
+
+.changelog-version-date {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-secondary);
+}
+
+.changelog-current-tag {
+    margin-left: auto;
+    font-size: 9px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    font-weight: 700;
+    color: var(--success);
+    border: 1px solid var(--success);
+    border-radius: 3px;
+    padding: 1px 5px;
+}
+
+.changelog-section {
+    margin-bottom: 14px;
+}
+
+.changelog-section:last-child {
+    margin-bottom: 0;
+}
+
+.changelog-section-title {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--text-secondary);
+    margin-bottom: 6px;
+}
+
+.changelog-list {
+    list-style: none;
+    padding-left: 0;
+    margin: 0;
+}
+
+.changelog-list li {
+    font-size: 13px;
+    color: var(--text);
+    padding: 4px 0 4px 16px;
+    position: relative;
+    line-height: 1.5;
+}
+
+.changelog-list li::before {
+    content: "•";
+    position: absolute;
+    left: 4px;
+    color: var(--accent);
+}
+
+.changelog-list code,
+.changelog-intro code {
+    font-family: var(--mono);
+    font-size: 12px;
+    background: var(--bg);
+    padding: 1px 5px;
+    border-radius: 3px;
+    color: var(--accent);
 }
