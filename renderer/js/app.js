@@ -55,6 +55,28 @@ function highlightMatch(text, query) {
     return `${before}<strong>${match}</strong>${after}`;
 }
 
+// Turn `#123` and `owner/repo#456` references in commit messages into GitHub links.
+// `githubBase` is the repo's GitHub URL (e.g. https://github.com/owner/repo) or null.
+function linkifyCommitMessage(text, githubBase) {
+    let html = escapeHtml(text);
+
+    // Cross-repo: owner/repo#123  → linked even without a same-repo base
+    html = html.replace(/\b([\w.-]+\/[\w.-]+)#(\d+)\b/g, (match, repo, num) => {
+        const url = `https://github.com/${repo}/issues/${num}`;
+        return `<a href="#" class="commit-ref-link" data-external-url="${url}">${match}</a>`;
+    });
+
+    // Same-repo: #123 (only when we know the repo)
+    if (githubBase) {
+        html = html.replace(/(^|[\s(\[{])#(\d+)\b/g, (_match, prefix, num) => {
+            const url = `${githubBase}/issues/${num}`;
+            return `${prefix}<a href="#" class="commit-ref-link" data-external-url="${url}">#${num}</a>`;
+        });
+    }
+
+    return html;
+}
+
 // ── Saved Repos (localStorage) ───────────────────────────────────────────────
 
 function getSavedRepos() {
@@ -124,6 +146,7 @@ async function selectRepo(path) {
 
         refreshBranchDiff();
         startDiffPolling();
+        startAutoFetch();
     } else {
         alert("This repository path is no longer valid.");
         removeRepo(path);
@@ -181,6 +204,14 @@ function removeRepo(path) {
         repoPath = "";
         document.getElementById("branch-info").style.display = "none";
         stopDiffPolling();
+        stopAutoFetch();
+        renderBranchTracking(null);
+        document.querySelector(".app-layout").classList.remove("diff-panel-collapsed");
+        document.getElementById("branch-diff-container").innerHTML =
+            '<div class="empty-state">Select a repository to see changes</div>';
+        document.getElementById("diff-status").innerHTML = "";
+        lastDiffStatus = "";
+        lastDiffText = "";
     }
     renderSavedRepos();
 }
@@ -528,11 +559,12 @@ async function refreshBranchDiff(force) {
 
     const data = await window.via.branchDiff(repoPath);
 
-    const branchEl = document.getElementById("current-branch");
     if (data.branch) {
-        branchEl.textContent = data.branch;
+        document.getElementById("current-branch-label").textContent = data.branch;
         document.getElementById("branch-info").style.display = "";
     }
+
+    refreshBranchTracking();
 
     // Skip expensive re-render if nothing changed
     const newStatus = data.status || "";
@@ -540,6 +572,12 @@ async function refreshBranchDiff(force) {
     if (!force && newStatus === lastDiffStatus && newDiff === lastDiffText) return;
     lastDiffStatus = newStatus;
     lastDiffText = newDiff;
+
+    // Fully hide the right diff panel when there are no changes
+    document.querySelector(".app-layout").classList.toggle(
+        "diff-panel-collapsed",
+        !newStatus && !newDiff
+    );
 
     const discardBtn = document.getElementById("discard-all-btn");
     if (discardBtn) {
@@ -557,10 +595,11 @@ async function refreshBranchDiff(force) {
                 const escapedFile = escapeHtml(rawFile.replace(/'/g, "\\'"));
                 const escapedCode = escapeHtml(code.replace(/'/g, "\\'"));
                 const discardBtn = `<span class="status-discard-btn" onclick="event.stopPropagation(); discardFileChange('${escapedFile}', '${escapedCode}')" title="Discard change">&times;</span>`;
-                if (code.includes("M")) return `<span class="status-modified status-file-link" onclick="scrollToDiffFile('${escapedFile}')"> M ${file}${discardBtn}</span>`;
-                if (code.includes("A")) return `<span class="status-added status-file-link" onclick="scrollToDiffFile('${escapedFile}')"> A ${file}${discardBtn}</span>`;
-                if (code.includes("D")) return `<span class="status-deleted status-file-link" onclick="scrollToDiffFile('${escapedFile}')"> D ${file}${discardBtn}</span>`;
-                if (code.includes("?")) return `<span class="status-untracked status-file-link" onclick="scrollToDiffFile('${escapedFile}')">?? ${file}${discardBtn}</span>`;
+                const ctx = `oncontextmenu="showDiffContextMenu(event, '${escapedFile}')"`;
+                if (code.includes("M")) return `<span class="status-modified status-file-link" onclick="scrollToDiffFile('${escapedFile}')" ${ctx}> M ${file}${discardBtn}</span>`;
+                if (code.includes("A")) return `<span class="status-added status-file-link" onclick="scrollToDiffFile('${escapedFile}')" ${ctx}> A ${file}${discardBtn}</span>`;
+                if (code.includes("D")) return `<span class="status-deleted status-file-link" onclick="scrollToDiffFile('${escapedFile}')" ${ctx}> D ${file}${discardBtn}</span>`;
+                if (code.includes("?")) return `<span class="status-untracked status-file-link" onclick="scrollToDiffFile('${escapedFile}')" ${ctx}>?? ${file}${discardBtn}</span>`;
                 return `<span>${escapeHtml(line)}</span>`;
             })
             .join("\n");
@@ -684,6 +723,66 @@ function stopDiffPolling() {
     }
 }
 
+// ── Branch tracking (ahead/behind) + auto-fetch ─────────────────────────────
+
+const AUTO_FETCH_INTERVAL_MS = 120000; // 2 min
+const FETCH_THROTTLE_MS = 30000;
+
+let autoFetchTimer = null;
+let lastFetchAt = 0;
+
+async function refreshBranchTracking() {
+    if (!repoPath) {
+        renderBranchTracking(null);
+        return;
+    }
+    const data = await window.via.branchTracking(repoPath);
+    renderBranchTracking(data);
+}
+
+function renderBranchTracking(data) {
+    const el = document.getElementById("branch-tracking");
+    if (!el) return;
+    if (!data || !data.tracking || (data.ahead === 0 && data.behind === 0)) {
+        el.style.display = "none";
+        el.innerHTML = "";
+        el.removeAttribute("title");
+        return;
+    }
+    const parts = [];
+    if (data.ahead > 0) parts.push(`<span class="branch-ahead">↑${data.ahead}</span>`);
+    if (data.behind > 0) parts.push(`<span class="branch-behind">↓${data.behind}</span>`);
+    el.innerHTML = parts.join("");
+    el.title = `${data.ahead} ahead, ${data.behind} behind ${data.upstream}`;
+    el.style.display = "";
+}
+
+async function autoFetchAndRefresh() {
+    if (!repoPath) return;
+    const now = Date.now();
+    if (now - lastFetchAt < FETCH_THROTTLE_MS) {
+        // Still refresh tracking even if we skip the network fetch
+        refreshBranchTracking();
+        return;
+    }
+    lastFetchAt = now;
+    await window.via.fetchRemote(repoPath); // ignore errors silently — offline / no upstream is fine
+    refreshBranchTracking();
+}
+
+function startAutoFetch() {
+    stopAutoFetch();
+    autoFetchAndRefresh();
+    autoFetchTimer = setInterval(autoFetchAndRefresh, AUTO_FETCH_INTERVAL_MS);
+}
+
+function stopAutoFetch() {
+    if (autoFetchTimer) {
+        clearInterval(autoFetchTimer);
+        autoFetchTimer = null;
+    }
+}
+
 // ── Tools ────────────────────────────────────────────────────────────────────
 
 function openTool(toolId) {
@@ -695,6 +794,7 @@ function openTool(toolId) {
     document.getElementById("preferences-overlay").style.display = "none";
     document.getElementById("git-reference-overlay").style.display = "none";
     document.getElementById("snippets-overlay").style.display = "none";
+    document.getElementById("changelog-overlay").style.display = "none";
     document.getElementById("terminal-header").style.display = "";
 
     if (toolId === "terminal") {
@@ -734,6 +834,13 @@ function openTool(toolId) {
         document.getElementById("terminal-header").style.display = "none";
         document.getElementById("git-reference-overlay").style.display = "flex";
         document.getElementById("tool-git-reference").classList.add("active");
+    }
+
+    if (toolId === "changelog") {
+        document.getElementById("terminal-header").style.display = "none";
+        document.getElementById("changelog-overlay").style.display = "flex";
+        document.getElementById("tool-changelog").classList.add("active");
+        loadChangelog();
     }
 
     if (toolId === "snippets") {
@@ -864,14 +971,14 @@ async function cfSearch() {
         resultsList.innerHTML = searchResults
             .map(
                 (c, i) => `
-                <div class="commit-row" onclick="cfShowDetail(${i})">
+                <div class="commit-row" onclick="if(!event.target.closest('a')) cfShowDetail(${i})">
                     <span class="commit-hash">${c.hash.slice(0, 8)}</span>
-                    <span class="commit-message">${escapeHtml(c.message)}</span>
+                    <span class="commit-message">${linkifyCommitMessage(c.message, githubBaseUrl)}</span>
                     <span class="commit-meta">
                         <span>${escapeHtml(c.author)}</span>
                         <span>${formatDate(c.date)}</span>
                     </span>
-                </div > `
+                </div>`
             )
             .join("");
     }
@@ -889,14 +996,14 @@ async function cfShowDetail(index) {
     const detail = document.getElementById("cf-detail");
     detail.style.display = "";
 
-    document.getElementById("cf-detail-message").textContent = commit.message;
+    document.getElementById("cf-detail-message").innerHTML = linkifyCommitMessage(commit.message, githubBaseUrl);
     document.getElementById("cf-detail-hash").textContent = commit.hash;
     document.getElementById("cf-detail-author").textContent = commit.author;
     document.getElementById("cf-detail-date").textContent = formatDate(commit.date);
 
     const ghLink = document.getElementById("cf-detail-github-link");
     if (githubBaseUrl) {
-        ghLink.href = `${githubBaseUrl} /commit/${commit.hash} `;
+        ghLink.href = `${githubBaseUrl}/commit/${commit.hash}`;
         ghLink.style.display = "";
     } else {
         ghLink.style.display = "none";
@@ -1350,9 +1457,107 @@ async function toggleBranchDropdown() {
             const label = isWorktree
                 ? `${escapeHtml(b)}<span class="branch-worktree-badge">${wt.isMain ? "repo" : "worktree"}</span>`
                 : escapeHtml(b) + (b === data.current ? " (current)" : "");
-            return `<div class="branch-dropdown-item ${isCurrent}${isWorktree ? " is-worktree" : ""}" onclick="selectBranch('${escapeHtml(b)}')">${label}</div>`;
+            const ctx = b === data.current ? "" : `oncontextmenu="showBranchContextMenu(event, '${escapeHtml(b)}')"`;
+            return `<div class="branch-dropdown-item ${isCurrent}${isWorktree ? " is-worktree" : ""}" onclick="selectBranch('${escapeHtml(b)}')" ${ctx}>${label}</div>`;
         })
         .join("");
+}
+
+// ── Branch Context Menu ─────────────────────────────────────────────────────
+
+let branchContextName = null;
+
+function showBranchContextMenu(e, branch) {
+    e.preventDefault();
+    e.stopPropagation();
+    branchContextName = branch;
+
+    const menu = document.getElementById("branch-context-menu");
+    menu.style.display = "block";
+    menu.style.left = e.clientX + "px";
+    menu.style.top = e.clientY + "px";
+
+    const rect = menu.getBoundingClientRect();
+    if (rect.right > window.innerWidth) menu.style.left = (window.innerWidth - rect.width - 4) + "px";
+    if (rect.bottom > window.innerHeight) menu.style.top = (window.innerHeight - rect.height - 4) + "px";
+}
+
+function hideBranchContextMenu() {
+    const menu = document.getElementById("branch-context-menu");
+    if (menu) menu.style.display = "none";
+    branchContextName = null;
+}
+
+document.addEventListener("mousedown", (e) => {
+    if (!e.target.closest("#branch-context-menu")) hideBranchContextMenu();
+});
+
+let _deleteBranchState = { branch: null, remote: null };
+
+async function deleteBranchFromContext() {
+    if (!branchContextName || !repoPath) return;
+    const branch = branchContextName;
+    hideBranchContextMenu();
+
+    // Close the dropdown so it doesn't overlap the modal
+    const dropdown = document.getElementById("branch-dropdown");
+    if (dropdown) dropdown.style.display = "none";
+    branchDropdownOpen = false;
+
+    const remoteInfo = await window.via.branchOnRemote(repoPath, branch);
+    _deleteBranchState = { branch, remote: remoteInfo.exists ? remoteInfo.remote : null };
+
+    const modal = document.getElementById("delete-branch-modal");
+    const message = document.getElementById("delete-branch-message");
+    const bothBtn = document.getElementById("delete-branch-both-btn");
+
+    if (remoteInfo.exists) {
+        message.textContent = `"${branch}" exists on ${remoteInfo.remote}. Delete locally only, or also delete the remote branch?`;
+        bothBtn.style.display = "";
+    } else {
+        message.textContent = `Delete branch "${branch}"? This cannot be undone.`;
+        bothBtn.style.display = "none";
+    }
+    modal.style.display = "flex";
+}
+
+function closeDeleteBranchModal() {
+    document.getElementById("delete-branch-modal").style.display = "none";
+    _deleteBranchState = { branch: null, remote: null };
+}
+
+async function confirmDeleteBranch(includeRemote) {
+    const { branch, remote } = _deleteBranchState;
+    if (!branch || !repoPath) {
+        closeDeleteBranchModal();
+        return;
+    }
+    document.getElementById("delete-branch-modal").style.display = "none";
+
+    let result = await window.via.deleteBranch(repoPath, branch, false);
+    if (!result.ok && result.notMerged) {
+        if (confirm(`Branch "${branch}" is not fully merged. Force delete?`)) {
+            result = await window.via.deleteBranch(repoPath, branch, true);
+        } else {
+            _deleteBranchState = { branch: null, remote: null };
+            return;
+        }
+    }
+
+    if (!result.ok) {
+        alert(`Failed to delete branch: ${result.error}`);
+        _deleteBranchState = { branch: null, remote: null };
+        return;
+    }
+
+    if (includeRemote && remote) {
+        const remoteResult = await window.via.deleteRemoteBranch(repoPath, remote, branch);
+        if (!remoteResult.ok) {
+            alert(`Local branch deleted, but failed to delete remote: ${remoteResult.error}`);
+        }
+    }
+
+    _deleteBranchState = { branch: null, remote: null };
 }
 
 async function selectBranch(branch) {
@@ -1389,7 +1594,7 @@ async function selectBranch(branch) {
     }
 
     if (result.ok) {
-        document.getElementById("current-branch").textContent = branch;
+        document.getElementById("current-branch-label").textContent = branch;
         refreshBranchDiff();
         if (result.conflicts) {
             alert("Branch switched successfully, but there were merge conflicts applying your changes.\\nPlease resolve them in the diff panel.");
@@ -1406,6 +1611,143 @@ document.addEventListener("click", (e) => {
         branchDropdownOpen = false;
     }
 });
+
+// ── Changelog ───────────────────────────────────────────────────────────────
+
+let _changelogLoaded = false;
+
+async function loadChangelog() {
+    const container = document.getElementById("changelog-content");
+    const versionEl = document.getElementById("changelog-current-version");
+
+    if (!_changelogLoaded) {
+        container.innerHTML = '<div class="loading">Loading changelog...</div>';
+    }
+
+    const res = await window.via.getChangelog();
+
+    if (versionEl && res.version) versionEl.textContent = `v${res.version}`;
+
+    if (!res.ok) {
+        container.innerHTML = `<p class="empty-state">Couldn't load CHANGELOG.md: ${escapeHtml(res.error || "unknown error")}</p>`;
+        return;
+    }
+
+    container.innerHTML = renderChangelogMarkdown(res.text, res.version);
+    _changelogLoaded = true;
+}
+
+function renderChangelogMarkdown(text, currentVersion) {
+    const lines = text.split("\n");
+    const sections = [];
+    let intro = [];
+    let currentVer = null;
+    let currentSub = null;
+
+    for (const raw of lines) {
+        const line = raw.trimEnd();
+
+        if (line.startsWith("# ")) continue; // skip top-level title
+
+        const versionMatch = line.match(/^##\s+\[?([^\]\s]+)\]?\s*(?:-\s*(.+))?/);
+        if (versionMatch) {
+            currentVer = {
+                version: versionMatch[1],
+                date: (versionMatch[2] || "").trim(),
+                subsections: [],
+                looseItems: [],
+            };
+            sections.push(currentVer);
+            currentSub = null;
+            continue;
+        }
+
+        const subMatch = line.match(/^###\s+(.+)/);
+        if (subMatch && currentVer) {
+            currentSub = { title: subMatch[1], items: [] };
+            currentVer.subsections.push(currentSub);
+            continue;
+        }
+
+        const bulletMatch = line.match(/^[-*]\s+(.+)/);
+        if (bulletMatch) {
+            if (currentSub) currentSub.items.push(bulletMatch[1]);
+            else if (currentVer) currentVer.looseItems.push(bulletMatch[1]);
+            continue;
+        }
+
+        if (line && !currentVer) intro.push(line);
+        else if (line && currentVer && !currentSub) currentVer.looseItems.push(line);
+    }
+
+    if (sections.length === 0) {
+        return '<p class="empty-state">No changelog entries yet.</p>';
+    }
+
+    const introHtml = intro.length
+        ? `<p class="changelog-intro">${intro.map(renderInlineMd).join(" ")}</p>`
+        : "";
+
+    const sectionsHtml = sections.map((s) => {
+        const isCurrent = currentVersion && s.version === currentVersion;
+        const versionBadge = `<span class="changelog-version-badge${isCurrent ? " current" : ""}">v${escapeHtml(s.version)}</span>`;
+        const dateHtml = s.date ? `<span class="changelog-version-date">${escapeHtml(s.date)}</span>` : "";
+        const currentTag = isCurrent ? `<span class="changelog-current-tag">current</span>` : "";
+
+        const subsHtml = s.subsections.map((sub) => `
+            <div class="changelog-section">
+                <h4 class="changelog-section-title">${escapeHtml(sub.title)}</h4>
+                <ul class="changelog-list">
+                    ${sub.items.map((item) => `<li>${renderInlineMd(item)}</li>`).join("")}
+                </ul>
+            </div>
+        `).join("");
+
+        const looseHtml = s.looseItems.length
+            ? `<ul class="changelog-list">${s.looseItems.map((item) => `<li>${renderInlineMd(item)}</li>`).join("")}</ul>`
+            : "";
+
+        return `
+            <div class="tool-card changelog-version">
+                <div class="changelog-version-header">
+                    ${versionBadge}
+                    ${dateHtml}
+                    ${currentTag}
+                </div>
+                ${subsHtml}
+                ${looseHtml}
+            </div>
+        `;
+    }).join("");
+
+    return introHtml + sectionsHtml;
+}
+
+function renderInlineMd(text) {
+    let html = escapeHtml(text);
+    // links: [label](url)
+    html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, url) => {
+        const safeUrl = url.replace(/"/g, "&quot;");
+        return `<a href="#" data-external-url="${safeUrl}">${label}</a>`;
+    });
+    // inline code
+    html = html.replace(/`([^`]+)`/g, "<code>$1</code>");
+    // bold
+    html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    return html;
+}
+
+document.addEventListener("click", (e) => {
+    const link = e.target.closest("a[data-external-url]");
+    if (!link) return;
+    e.preventDefault();
+    const url = link.getAttribute("data-external-url");
+    if (url) window.via.openExternal(url);
+});
+
+function openChangelogOnGithub() {
+    window.via.openExternal("https://github.com/JuriKiin/Via/blob/main/CHANGELOG.md");
+}
 
 // ── Keyboard Shortcuts (from main process menu) ─────────────────────────────
 

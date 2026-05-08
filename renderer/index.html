@@ -81,7 +81,10 @@
                     <span>Branch</span>
                 </div>
                 <div class="branch-selector" id="branch-selector">
-                    <div id="current-branch" class="branch-name" onclick="toggleBranchDropdown()"></div>
+                    <div id="current-branch" class="branch-name" onclick="toggleBranchDropdown()">
+                        <span id="current-branch-label"></span>
+                        <span id="branch-tracking" class="branch-tracking" style="display:none;"></span>
+                    </div>
                     <div id="branch-dropdown" class="branch-dropdown" style="display:none;"></div>
                 </div>
             </div>
@@ -95,6 +98,15 @@
                             <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
                         </svg></span>
                     <span>Git Reference</span>
+                </button>
+                <button class="tool-item" onclick="openTool('changelog')" id="tool-changelog">
+                    <span class="tool-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                            <path d="M3 3v5h5"></path>
+                            <path d="M12 7v5l4 2"></path>
+                        </svg></span>
+                    <span>Changelog</span>
                 </button>
                 <button class="tool-item" onclick="openTool('preferences')" id="tool-preferences">
                     <span class="tool-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"
@@ -322,6 +334,20 @@
                 </div>
             </div>
 
+            <!-- Changelog Overlay -->
+            <div class="tool-overlay" id="changelog-overlay" style="display:none;">
+                <div class="tool-overlay-header">
+                    <span class="panel-title">Changelog <span id="changelog-current-version" class="changelog-current-version"></span></span>
+                    <div class="panel-actions">
+                        <button class="icon-btn" onclick="openChangelogOnGithub()" title="View on GitHub"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg></button>
+                        <button class="icon-btn" onclick="closeTool()">&times;</button>
+                    </div>
+                </div>
+                <div class="tool-overlay-content" id="changelog-content">
+                    <div class="loading">Loading changelog...</div>
+                </div>
+            </div>
+
             <!-- Preferences Overlay -->
             <div class="tool-overlay" id="preferences-overlay" style="display:none;">
                 <div class="tool-overlay-header">
@@ -394,6 +420,24 @@
     <div class="diff-context-menu" id="repo-context-menu" style="display:none;">
         <div class="diff-context-menu-item" id="repo-context-github" onclick="openRepoInGithub()">Open in Github</div>
         <div class="diff-context-menu-item" id="repo-context-finder" onclick="openRepoInFinder()">Open in Finder</div>
+    </div>
+
+    <!-- Context menu for branches -->
+    <div class="diff-context-menu" id="branch-context-menu" style="display:none;">
+        <div class="diff-context-menu-item danger" id="branch-context-delete" onclick="deleteBranchFromContext()">Delete Branch</div>
+    </div>
+
+    <!-- Delete branch confirmation modal -->
+    <div class="modal-overlay" id="delete-branch-modal" style="display:none;">
+        <div class="modal-content">
+            <h3 style="margin-bottom: 8px; font-size: 14px; font-weight: 600;">Delete Branch</h3>
+            <p id="delete-branch-message" style="font-size: 12px; color: var(--text-secondary); margin-bottom: 16px;"></p>
+            <div class="modal-footer" style="display:flex; justify-content:flex-end; gap:8px; flex-wrap: wrap;">
+                <button class="toggle-btn" onclick="closeDeleteBranchModal()">Cancel</button>
+                <button class="toggle-btn danger" id="delete-branch-local-btn" onclick="confirmDeleteBranch(false)">Delete Local</button>
+                <button class="toggle-btn danger" id="delete-branch-both-btn" onclick="confirmDeleteBranch(true)" style="display:none;">Delete Local &amp; Remote</button>
+            </div>
+        </div>
     </div>
 
     <!-- Context menu for snippets -->

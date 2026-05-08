@@ -269,10 +269,15 @@ app.on("activate", () => {
 
 // ── Git helpers ──────────────────────────────────────────────────────────────
 
-function runGit(repoPath, args) {
-  return new Promise((resolve, reject) => {
-    const env = { ...process.env, PATH: `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH || "/usr/bin:/bin"}` };
-    execFile("git", ["-C", repoPath, ...args], { timeout: 30000, maxBuffer: 5 * 1024 * 1024, env }, (err, stdout, stderr) => {
+function runGit(repoPath, args, opts = {}) {
+  return new Promise((resolve) => {
+    const env = {
+      ...process.env,
+      PATH: `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH || "/usr/bin:/bin"}`,
+      ...(opts.env || {}),
+    };
+    const timeout = opts.timeout || 30000;
+    execFile("git", ["-C", repoPath, ...args], { timeout, maxBuffer: 5 * 1024 * 1024, env }, (err, stdout, stderr) => {
       if (err) {
         resolve({ returncode: err.code || 1, stdout: stdout || "", stderr: stderr || err.message });
       } else {
@@ -489,6 +494,41 @@ ipcMain.handle("list-branches", async (_e, repoPath) => {
   return { branches, current };
 });
 
+ipcMain.handle("branch-tracking", async (_e, repoPath) => {
+  const { valid, path: resolved } = await isGitRepo(repoPath);
+  if (!valid) return { tracking: false };
+
+  const branchResult = await runGit(resolved, ["rev-parse", "--abbrev-ref", "HEAD"]);
+  if (branchResult.returncode !== 0) return { tracking: false };
+  const branch = branchResult.stdout.trim();
+  if (!branch || branch === "HEAD") return { tracking: false, branch };
+
+  const upstreamResult = await runGit(resolved, ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]);
+  if (upstreamResult.returncode !== 0) return { tracking: false, branch };
+  const upstream = upstreamResult.stdout.trim();
+
+  const counts = await runGit(resolved, ["rev-list", "--left-right", "--count", "HEAD...@{upstream}"]);
+  if (counts.returncode !== 0) return { tracking: false, branch, upstream };
+
+  const parts = counts.stdout.trim().split(/\s+/);
+  const ahead = parseInt(parts[0], 10) || 0;
+  const behind = parseInt(parts[1], 10) || 0;
+  return { tracking: true, branch, upstream, ahead, behind };
+});
+
+ipcMain.handle("fetch-remote", async (_e, repoPath) => {
+  const { valid, path: resolved } = await isGitRepo(repoPath);
+  if (!valid) return { ok: false, error: "Invalid repository" };
+
+  // Disable interactive auth prompts so a missing credential fails fast instead of hanging.
+  const result = await runGit(resolved, ["fetch", "--prune"], {
+    env: { GIT_TERMINAL_PROMPT: "0" },
+    timeout: 20000,
+  });
+  if (result.returncode !== 0) return { ok: false, error: (result.stderr || "").trim() };
+  return { ok: true };
+});
+
 ipcMain.handle("list-worktrees", async (_e, repoPath) => {
   const { valid, path: resolved } = await isGitRepo(repoPath);
   if (!valid) return { worktrees: [] };
@@ -581,6 +621,62 @@ ipcMain.handle("discard-all", async (_e, repoPath) => {
 
   if (errors.length) return { ok: false, error: errors.join("\n") };
   return { ok: true };
+});
+
+ipcMain.handle("branch-on-remote", async (_e, repoPath, branch) => {
+  const { valid, path: resolved } = await isGitRepo(repoPath);
+  if (!valid) return { exists: false, remote: null };
+
+  // Find the remote that hosts this branch (typically "origin")
+  const remoteResult = await runGit(resolved, ["config", `branch.${branch}.remote`]);
+  const configuredRemote = remoteResult.returncode === 0 ? remoteResult.stdout.trim() : "";
+
+  // Pick remote: configured tracking remote, else "origin", else first remote
+  let remote = configuredRemote;
+  if (!remote) {
+    const remotesResult = await runGit(resolved, ["remote"]);
+    if (remotesResult.returncode !== 0) return { exists: false, remote: null };
+    const remotes = remotesResult.stdout.trim().split("\n").filter(Boolean);
+    if (!remotes.length) return { exists: false, remote: null };
+    remote = remotes.includes("origin") ? "origin" : remotes[0];
+  }
+
+  const lsRemote = await runGit(resolved, ["ls-remote", "--heads", remote, branch]);
+  const exists = lsRemote.returncode === 0 && lsRemote.stdout.trim().length > 0;
+  return { exists, remote: exists ? remote : null };
+});
+
+ipcMain.handle("delete-branch", async (_e, repoPath, branch, force) => {
+  const { valid, path: resolved } = await isGitRepo(repoPath);
+  if (!valid) return { ok: false, error: "Invalid repository" };
+
+  const result = await runGit(resolved, ["branch", force ? "-D" : "-d", branch]);
+  if (result.returncode !== 0) {
+    const stderr = result.stderr || "";
+    const notMerged = /not fully merged/i.test(stderr);
+    return { ok: false, error: stderr.trim(), notMerged };
+  }
+  return { ok: true };
+});
+
+ipcMain.handle("delete-remote-branch", async (_e, repoPath, remote, branch) => {
+  const { valid, path: resolved } = await isGitRepo(repoPath);
+  if (!valid) return { ok: false, error: "Invalid repository" };
+
+  const result = await runGit(resolved, ["push", remote, "--delete", branch]);
+  if (result.returncode !== 0) return { ok: false, error: (result.stderr || "").trim() };
+  return { ok: true };
+});
+
+ipcMain.handle("get-changelog", async () => {
+  const fs = require("fs");
+  const filePath = path.join(__dirname, "CHANGELOG.md");
+  try {
+    const text = fs.readFileSync(filePath, "utf8");
+    return { ok: true, text, version: app.getVersion() };
+  } catch (e) {
+    return { ok: false, error: e.message, version: app.getVersion() };
+  }
 });
 
 ipcMain.on("open-in-finder", (_e, dirPath) => {
