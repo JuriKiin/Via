@@ -650,7 +650,26 @@
     <script src="js/xterm.js"></script>
     <script src="js/xterm-addon-fit.js"></script>
     <script src="js/diff2html-ui.js"></script>
-    <script src="js/app.js"></script>
+
+    <!-- App modules (split from former app.js). Order matters: utils & state
+         first, modules in the middle, init last. Each file declares its own
+         functions/state on the shared global script scope. -->
+    <script src="js/modules/utils.js"></script>
+    <script src="js/modules/state.js"></script>
+    <script src="js/modules/repos.js"></script>
+    <script src="js/modules/terminals.js"></script>
+    <script src="js/modules/diff.js"></script>
+    <script src="js/modules/send-to-terminal.js"></script>
+    <script src="js/modules/branch.js"></script>
+    <script src="js/modules/tools.js"></script>
+    <script src="js/modules/changelog.js"></script>
+    <script src="js/modules/stashes.js"></script>
+    <script src="js/modules/blame.js"></script>
+    <script src="js/modules/history.js"></script>
+    <script src="js/modules/theme.js"></script>
+    <script src="js/modules/snippets.js"></script>
+    <script src="js/modules/pinwheel.js"></script>
+    <script src="js/modules/init.js"></script>
 </body>
 
 </html>
