@@ -645,12 +645,11 @@ ipcMain.handle("discard-all", async (_e, repoPath) => {
   const { valid, path: resolved } = await isGitRepo(repoPath);
   if (!valid) return { ok: false, error: "Invalid repository" };
 
-  // Reset staged changes, restore tracked files, remove untracked
-  const [resetResult, checkoutResult, cleanResult] = await Promise.all([
-    runGit(resolved, ["reset", "HEAD"]),
-    runGit(resolved, ["checkout", "--", "."]),
-    runGit(resolved, ["clean", "-fd"]),
-  ]);
+  // Reset staged changes, restore tracked files, remove untracked.
+  // Must run sequentially — each command takes .git/index.lock exclusively.
+  const resetResult = await runGit(resolved, ["reset", "HEAD"]);
+  const checkoutResult = await runGit(resolved, ["checkout", "--", "."]);
+  const cleanResult = await runGit(resolved, ["clean", "-fd"]);
 
   const errors = [resetResult, checkoutResult, cleanResult]
     .filter((r) => r.returncode !== 0)
